@@ -1,0 +1,38 @@
+digest:
+  n_jobs_per_session: 20
+  epsilon_exploration: 0.15      # 15% job casuali per exploration
+  exploration_pool_offset: 50    # prende i random a partire dal job #50 nel ranking
+
+rocchio:
+  alpha: 1.0   # peso del profilo seed
+  beta: 0.8    # peso dei feedback positivi (rating >= 4)
+  gamma: 0.5   # peso dei feedback negativi (rating <= 2)
+
+lgbm:
+  min_feedback_to_train: 30
+  retrain_schedule: "weekly"
+  features:
+    - sim_score
+    - title_sim
+    - is_remote
+    - salary_match
+    - seniority_match
+    - days_since_posted
+    - source_id
+
+scraping:
+  sites:
+    - linkedin
+    - indeed
+    - glassdoor
+  results_per_query: 50
+  hours_old: 48
+
+ollama:
+  model: "qwen2.5"
+  base_url: "http://localhost:11434"
+
+embedding:
+  model: "intfloat/multilingual-e5-base"
+  query_prefix: "query: "
+  passage_prefix: "passage: "

@@ -1,0 +1,70 @@
+"""
+Entry point Streamlit per Junto.
+Avviare dalla root del progetto: streamlit run ui/app.py
+"""
+import sys
+from pathlib import Path
+
+# Aggiunge la root del progetto al path in modo che i moduli (db, ranking, ecc.)
+# siano importabili indipendentemente dalla directory di lavoro.
+_PROJECT_ROOT = Path(__file__).parent.parent
+if str(_PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(_PROJECT_ROOT))
+
+import streamlit as st
+
+st.set_page_config(
+    page_title="Junto — Job Agent",
+    page_icon="🔍",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+
+def _has_profile() -> bool:
+    try:
+        from db.connection import get_connection
+        conn = get_connection()
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM user_profile LIMIT 1")
+            row = cur.fetchone()
+        conn.close()
+        return row is not None
+    except Exception:
+        return False
+
+
+# ─── sidebar navigation ───────────────────────────────────────────────────────
+
+with st.sidebar:
+    st.title("🔍 Junto")
+    st.caption("Job Search Agent")
+    st.divider()
+    page = st.radio(
+        "Navigazione",
+        ["Daily Digest", "Bookmarked", "Storico", "Profilo", "Stats"],
+        label_visibility="collapsed",
+    )
+
+
+# ─── routing ──────────────────────────────────────────────────────────────────
+
+if not _has_profile():
+    from onboarding.wizard import run as run_onboarding
+    run_onboarding()
+else:
+    if page == "Daily Digest":
+        from ui.pages.digest import run
+        run()
+    elif page == "Bookmarked":
+        from ui.pages.bookmarked import run
+        run()
+    elif page == "Storico":
+        from ui.pages.history import run
+        run()
+    elif page == "Profilo":
+        from ui.pages.profile import run
+        run()
+    elif page == "Stats":
+        from ui.pages.stats import run
+        run()

@@ -1,0 +1,169 @@
+"""
+Pagina Stats: grafici sulle valutazioni nel tempo, fonti, seniority.
+"""
+import sys
+from pathlib import Path
+
+import pandas as pd
+import plotly.express as px
+import streamlit as st
+
+_ROOT = Path(__file__).parent.parent.parent
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+
+from db.connection import get_connection
+
+
+def _load_feedback_df() -> pd.DataFrame:
+    conn = get_connection()
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT f.rating, f.rated_at::date AS rated_date,
+                   j.source, j.is_remote, j.job_type,
+                   f.was_bookmarked, f.was_applied
+            FROM feedback f
+            JOIN jobs j ON j.id = f.job_id
+            WHERE f.rating IS NOT NULL
+            ORDER BY f.rated_at
+            """
+        )
+        cols = [d[0] for d in cur.description]
+        rows = cur.fetchall()
+    conn.close()
+    if not rows:
+        return pd.DataFrame()
+    df = pd.DataFrame(rows, columns=cols)
+    df["rated_date"] = pd.to_datetime(df["rated_date"])
+    return df
+
+
+def _load_session_df() -> pd.DataFrame:
+    conn = get_connection()
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT session_date, jobs_shown, jobs_rated, model_phase FROM ranking_sessions ORDER BY session_date"
+        )
+        cols = [d[0] for d in cur.description]
+        rows = cur.fetchall()
+    conn.close()
+    if not rows:
+        return pd.DataFrame()
+    df = pd.DataFrame(rows, columns=cols)
+    df["session_date"] = pd.to_datetime(df["session_date"])
+    return df
+
+
+def run() -> None:
+    st.title("📊 Statistiche")
+
+    df = _load_feedback_df()
+    sessions_df = _load_session_df()
+
+    if df.empty:
+        st.info("Nessun dato ancora. Valuta qualche job nel Daily Digest prima.")
+        return
+
+    RATING_EMOJI = {1: "😑 1", 2: "🤔 2", 3: "😶 3", 4: "👍 4", 5: "🔥 5"}
+
+    # ── KPI top row ───────────────────────────────────────────────────────────
+    col1, col2, col3, col4 = st.columns(4)
+    with col1:
+        st.metric("Totale valutati", len(df))
+    with col2:
+        liked = int((df["rating"] >= 4).sum())
+        st.metric("Piaciuti (≥4)", liked)
+    with col3:
+        bookmarked = int(df["was_bookmarked"].sum())
+        st.metric("Bookmarked", bookmarked)
+    with col4:
+        applied = int(df["was_applied"].sum())
+        st.metric("Candidature", applied)
+
+    st.divider()
+
+    # ── distribuzione rating ──────────────────────────────────────────────────
+    st.subheader("Distribuzione dei rating")
+    rating_counts = df["rating"].value_counts().sort_index().reset_index()
+    rating_counts.columns = ["rating", "count"]
+    rating_counts["label"] = rating_counts["rating"].map(RATING_EMOJI)
+    fig_dist = px.bar(
+        rating_counts,
+        x="label",
+        y="count",
+        color="count",
+        color_continuous_scale="Blues",
+        labels={"label": "Rating", "count": "Numero job"},
+    )
+    fig_dist.update_layout(showlegend=False, coloraxis_showscale=False)
+    st.plotly_chart(fig_dist, use_container_width=True)
+
+    # ── rating nel tempo ──────────────────────────────────────────────────────
+    st.subheader("Rating nel tempo")
+    time_df = (
+        df.groupby(["rated_date", "rating"])
+        .size()
+        .reset_index(name="count")
+    )
+    time_df["label"] = time_df["rating"].map(RATING_EMOJI)
+    fig_time = px.line(
+        time_df,
+        x="rated_date",
+        y="count",
+        color="label",
+        markers=True,
+        labels={"rated_date": "Data", "count": "Job", "label": "Rating"},
+    )
+    st.plotly_chart(fig_time, use_container_width=True)
+
+    # ── fonti ─────────────────────────────────────────────────────────────────
+    st.subheader("Fonti migliori (media rating)")
+    source_df = (
+        df.groupby("source")["rating"]
+        .agg(["mean", "count"])
+        .reset_index()
+        .rename(columns={"mean": "rating_medio", "count": "job_valutati"})
+        .sort_values("rating_medio", ascending=False)
+    )
+    source_df["source"] = source_df["source"].str.capitalize()
+    fig_src = px.bar(
+        source_df,
+        x="source",
+        y="rating_medio",
+        text="job_valutati",
+        color="rating_medio",
+        color_continuous_scale="RdYlGn",
+        range_color=[1, 5],
+        labels={"source": "Fonte", "rating_medio": "Rating medio", "text": "# job"},
+    )
+    fig_src.update_traces(texttemplate="%{text} job", textposition="outside")
+    fig_src.update_layout(coloraxis_showscale=False, yaxis_range=[0, 5.5])
+    st.plotly_chart(fig_src, use_container_width=True)
+
+    # ── remoto vs presenza ────────────────────────────────────────────────────
+    col_l, col_r = st.columns(2)
+    with col_l:
+        st.subheader("Remoto vs Presenza")
+        remote_df = df.copy()
+        remote_df["modalità"] = remote_df["is_remote"].map(
+            {True: "Remoto", False: "In presenza", None: "N/D"}
+        )
+        remote_counts = remote_df["modalità"].value_counts().reset_index()
+        remote_counts.columns = ["modalità", "count"]
+        fig_rem = px.pie(remote_counts, names="modalità", values="count", hole=0.4)
+        st.plotly_chart(fig_rem, use_container_width=True)
+
+    with col_r:
+        st.subheader("Sessioni nel tempo")
+        if not sessions_df.empty:
+            fig_sess = px.bar(
+                sessions_df,
+                x="session_date",
+                y=["jobs_shown", "jobs_rated"],
+                barmode="overlay",
+                labels={"session_date": "Data", "value": "Job", "variable": ""},
+            )
+            st.plotly_chart(fig_sess, use_container_width=True)
+        else:
+            st.info("Nessuna sessione registrata.")

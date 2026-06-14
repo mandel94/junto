@@ -1,0 +1,26 @@
+# --- Scraping ---
+python-jobspy>=1.1.77
+
+# --- Embedding ---
+sentence-transformers>=2.7.0
+
+# --- Database ---
+psycopg2-binary>=2.9.9
+pgvector>=0.2.5
+
+# --- Streamlit UI ---
+streamlit>=1.35.0
+plotly>=5.22.0
+
+# --- Ranking / ML ---
+scikit-learn>=1.4.0
+lightgbm>=4.3.0
+numpy>=1.26.0
+pandas>=2.2.0
+
+# --- LLM locale ---
+ollama>=0.2.0
+
+# --- Configurazione ---
+pyyaml>=6.0.1
+python-dotenv>=1.0.0

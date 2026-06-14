@@ -1,0 +1,170 @@
+"""
+Training LightGBM settimanale.
+Viene eseguito dal cron weekly_retrain.sh.
+Salva il modello nel DB solo se NDCG@10 supera il checkpoint precedente.
+"""
+import logging
+import pickle
+from datetime import date as date_type
+
+import lightgbm as lgb
+import numpy as np
+import pandas as pd
+from sklearn.metrics import ndcg_score
+from sklearn.model_selection import train_test_split
+
+from db.connection import get_connection
+
+logger = logging.getLogger(__name__)
+
+FEATURE_COLS = [
+    "sim_score",
+    "title_sim",
+    "is_remote",
+    "salary_match",
+    "seniority_match",
+    "days_since_posted",
+    "source_id",
+]
+
+RATING_TO_TARGET = {1: -1.0, 2: -0.5, 3: 0.0, 4: 0.5, 5: 1.0}
+SOURCE_MAP = {"linkedin": 0, "indeed": 1, "glassdoor": 2, "google": 3}
+
+
+def maybe_retrain(profile_id: int, min_feedback: int = 30) -> bool:
+    """
+    Allena LightGBM se ci sono abbastanza feedback.
+    Restituisce True se un nuovo modello è stato salvato.
+    """
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM feedback WHERE rating IS NOT NULL")
+            count = int(cur.fetchone()[0])
+
+        if count < min_feedback:
+            logger.info("Feedback insufficienti (%d/%d). Salto il retrain.", count, min_feedback)
+            return False
+
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT profile_embedding, onboarding_answers FROM user_profile WHERE id = %s",
+                (profile_id,),
+            )
+            row = cur.fetchone()
+            if not row:
+                logger.warning("Profilo non trovato (id=%d).", profile_id)
+                return False
+            profile_embedding = np.array(row[0], dtype=float)
+            profile_data = row[1] if isinstance(row[1], dict) else {}
+
+        X, y = _build_features(conn, profile_embedding, profile_data)
+        if len(X) < min_feedback:
+            return False
+
+        X_train, X_val, y_train, y_val = train_test_split(
+            X, y, test_size=0.2, random_state=42, stratify=None
+        )
+
+        model = lgb.LGBMRegressor(
+            n_estimators=200,
+            learning_rate=0.05,
+            max_depth=5,
+            random_state=42,
+            verbose=-1,
+        )
+        model.fit(X_train, y_train)
+
+        preds_val = model.predict(X_val)
+        ndcg = _compute_ndcg(y_val, preds_val)
+        logger.info("Nuovo modello NDCG@10 = %.4f (feedback=%d).", ndcg, count)
+
+        # Confronta con checkpoint precedente
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT val_ndcg FROM model_checkpoints ORDER BY trained_at DESC LIMIT 1"
+            )
+            prev_row = cur.fetchone()
+        prev_ndcg = float(prev_row[0]) if prev_row else 0.0
+
+        if ndcg > prev_ndcg:
+            model_blob = pickle.dumps(model)
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO model_checkpoints (feedback_count, model_blob, val_ndcg) VALUES (%s, %s, %s)",
+                    (count, model_blob, ndcg),
+                )
+                cur.execute(
+                    "UPDATE user_profile SET model_phase = 'lgbm', updated_at = now() WHERE id = %s",
+                    (profile_id,),
+                )
+            conn.commit()
+            logger.info("Nuovo checkpoint salvato (NDCG@10=%.4f > %.4f).", ndcg, prev_ndcg)
+            return True
+        else:
+            logger.info(
+                "Modello non migliorato (%.4f <= %.4f). Mantengo Rocchio.", ndcg, prev_ndcg
+            )
+            return False
+
+    finally:
+        conn.close()
+
+
+# ─── helpers ──────────────────────────────────────────────────────────────────
+
+def _build_features(
+    conn, profile_embedding: np.ndarray, profile_data: dict
+) -> tuple[pd.DataFrame, np.ndarray]:
+    today = date_type.today()
+    sal_min_pref = float(profile_data.get("salary_min") or 0)
+    sal_max_pref = float(profile_data.get("salary_max") or 999_999)
+
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT f.job_id, f.rating, j.embedding, j.is_remote,
+                   j.salary_min, j.salary_max, j.date_posted, j.source
+            FROM feedback f
+            JOIN jobs j ON j.id = f.job_id
+            WHERE f.rating IS NOT NULL AND j.embedding IS NOT NULL
+            """,
+        )
+        rows = cur.fetchall()
+
+    features, targets = [], []
+    for row in rows:
+        job_id, rating, emb, is_remote, sal_min, sal_max, date_posted, source = row
+        emb_vec = np.array(emb, dtype=float)
+
+        sim_score = _cosine(profile_embedding, emb_vec)
+
+        if sal_min is not None and sal_max is not None:
+            salary_match = 1 if (float(sal_min) <= sal_max_pref and float(sal_max) >= sal_min_pref) else 0
+        else:
+            salary_match = -1
+
+        days = (today - date_posted).days if date_posted else 30
+        source_id = SOURCE_MAP.get(str(source), -1)
+
+        # title_sim non è precomputed qui: usiamo sim_score come proxy
+        features.append([sim_score, sim_score, int(bool(is_remote)), salary_match, 0, days, source_id])
+        targets.append(RATING_TO_TARGET.get(int(rating), 0.0))
+
+    X = pd.DataFrame(features, columns=FEATURE_COLS)
+    return X, np.array(targets)
+
+
+def _cosine(a: np.ndarray, b: np.ndarray) -> float:
+    denom = np.linalg.norm(a) * np.linalg.norm(b)
+    return float(np.dot(a, b) / denom) if denom > 0 else 0.0
+
+
+def _compute_ndcg(y_true: np.ndarray, y_pred: np.ndarray, k: int = 10) -> float:
+    try:
+        # ndcg_score richiede valori non negativi
+        y_true_nn = y_true - y_true.min() + 0.01
+        y_pred_nn = y_pred - y_pred.min() + 0.01
+        return float(ndcg_score([y_true_nn], [y_pred_nn], k=k))
+    except Exception:
+        return 0.0
