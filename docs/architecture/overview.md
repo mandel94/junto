@@ -189,7 +189,7 @@ Settings are reloaded on every cron run; no app restart needed.
 
 ### External Services
 - **Ollama** (local LLM, port 11434)
-- **PostgreSQL + pgvector** (Docker container, port 5432)
+- **PostgreSQL + pgvector** (Docker container, port 5433)
 - **Job boards** (LinkedIn, Indeed, Glassdoor via JobSpy)
 
 ### Python Libraries

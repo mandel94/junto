@@ -328,7 +328,7 @@ Installa **DBeaver** (free, da **dbeaver.io**) per browsare il database:
 |---|---|
 | Driver | PostgreSQL |
 | Host | `localhost` |
-| Port | `5432` |
+| Port | `5433` |
 | Database | `junto` |
 | User | `junto` |
 | Password | `junto_password` |

@@ -216,6 +216,7 @@ def _step_d() -> None:
 def _step_summary() -> None:
     a = st.session_state.ob_answers
     st.header("Riepilogo")
+    # TODO Il riepilogo deve in un formato leggibile da un una persona che non conosce JSON. 
     st.json(a)
 
     col1, col2 = st.columns(2)

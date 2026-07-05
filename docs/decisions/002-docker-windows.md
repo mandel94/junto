@@ -43,7 +43,7 @@ services:
       POSTGRES_USER: junto
       POSTGRES_PASSWORD: junto_password
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - junto_pgdata:/var/lib/postgresql/data
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
