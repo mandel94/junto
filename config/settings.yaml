@@ -10,7 +10,6 @@ rocchio:
 
 lgbm:
   min_feedback_to_train: 30
-  retrain_schedule: "weekly"
   features:
     - sim_score
     - title_sim
@@ -21,18 +20,25 @@ lgbm:
     - source_id
 
 scraping:
-  sites:
+  sources:
     - linkedin
     - indeed
     - glassdoor
   results_per_query: 50
   hours_old: 48
+  min_refresh_interval_hours: 6
+
+embedding:
+  model: "intfloat/multilingual-e5-base"
+  prefix_query: "query: "
+  prefix_passage: "passage: "
+  max_tokens: 512
 
 ollama:
   model: "qwen2.5"
   base_url: "http://localhost:11434"
+  timeout_seconds: 600  # 10 minutes default; increase on slow hardware (e.g. 1200 for 20 min)
 
-embedding:
-  model: "intfloat/multilingual-e5-base"
-  query_prefix: "query: "
-  passage_prefix: "passage: "
+server:
+  host: "localhost"
+  port: 8501

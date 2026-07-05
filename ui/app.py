@@ -45,6 +45,13 @@ with st.sidebar:
         ["Daily Digest", "Bookmarked", "Storico", "Profilo", "Stats"],
         label_visibility="collapsed",
     )
+    
+    st.divider()
+    
+    # ── Pulsante Refresh Jobs (solo se profilo esiste) ────────────────────────
+    if _has_profile():
+        if st.button("🔄 Aggiorna job", use_container_width=True, key="refresh_jobs_btn"):
+            st.session_state.trigger_refresh = True
 
 
 # ─── routing ──────────────────────────────────────────────────────────────────

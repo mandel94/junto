@@ -13,6 +13,7 @@ build/
 .venv/
 venv/
 env/
+.*venv/
 
 # Environment variables
 .env
@@ -50,4 +51,12 @@ Thumbs.db
 
 # Custom folders
 data/
-docs/
+
+# MkDocs
+site/
+
+
+COMMIT_MESSAGE.md
+IMPLEMENTATION_SUMMARY.md
+TIMEOUT_FIX_SUMMARY.txt
+TIMEOUT_QUICK_START.md

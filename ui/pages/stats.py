@@ -1,5 +1,6 @@
 """
 Pagina Stats: grafici sulle valutazioni nel tempo, fonti, seniority.
+Include il pulsante "Retrain Model" per addestrare LightGBM quando ci sono >= 30 feedback.
 """
 import sys
 from pathlib import Path
@@ -13,6 +14,7 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 from db.connection import get_connection
+from ranking.trainer import maybe_retrain
 
 
 def _load_feedback_df() -> pd.DataFrame:
@@ -39,6 +41,26 @@ def _load_feedback_df() -> pd.DataFrame:
     return df
 
 
+def _get_feedback_count() -> int:
+    """Returns total number of rated jobs."""
+    conn = get_connection()
+    with conn.cursor() as cur:
+        cur.execute("SELECT COUNT(*) FROM feedback WHERE rating IS NOT NULL")
+        count = int(cur.fetchone()[0])
+    conn.close()
+    return count
+
+
+def _get_profile_id() -> int | None:
+    """Returns the user profile ID."""
+    conn = get_connection()
+    with conn.cursor() as cur:
+        cur.execute("SELECT id FROM user_profile LIMIT 1")
+        row = cur.fetchone()
+    conn.close()
+    return row[0] if row else None
+
+
 def _load_session_df() -> pd.DataFrame:
     conn = get_connection()
     with conn.cursor() as cur:
@@ -60,10 +82,43 @@ def run() -> None:
 
     df = _load_feedback_df()
     sessions_df = _load_session_df()
+    feedback_count = _get_feedback_count()
+    profile_id = _get_profile_id()
 
     if df.empty:
         st.info("Nessun dato ancora. Valuta qualche job nel Daily Digest prima.")
         return
+
+    # ── Retrain Model Button (sidebar) ─────────────────────────────────────────
+    with st.sidebar:
+        st.divider()
+        st.subheader("🤖 Modello")
+        min_feedback_to_train = 30
+        
+        if feedback_count < min_feedback_to_train:
+            st.button(
+                f"🔒 Retrain Modello ({feedback_count}/{min_feedback_to_train})",
+                disabled=True,
+                help=f"Necessari almeno {min_feedback_to_train} feedback per addestrare LightGBM."
+            )
+        else:
+            if st.button(
+                f"🚀 Retrain Modello ({feedback_count}/{min_feedback_to_train})",
+                use_container_width=True,
+                key="retrain_model_btn"
+            ):
+                if profile_id:
+                    with st.spinner("🔄 Addestramento LightGBM in corso..."):
+                        try:
+                            improved = maybe_retrain(profile_id, min_feedback=min_feedback_to_train)
+                            if improved:
+                                st.success("✅ Nuovo modello LightGBM salvato! Fase cambiata in LGBM.")
+                            else:
+                                st.info("ℹ️ Modello LightGBM non migliorato. Rocchio rimane attivo.")
+                        except Exception as e:
+                            st.error(f"❌ Errore durante il retrain: {str(e)}")
+                else:
+                    st.error("Profilo non trovato.")
 
     RATING_EMOJI = {1: "😑 1", 2: "🤔 2", 3: "😶 3", 4: "👍 4", 5: "🔥 5"}
 

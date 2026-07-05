@@ -10,6 +10,7 @@ Flusso:
 """
 import sys
 from pathlib import Path
+from datetime import datetime, timedelta
 
 import streamlit as st
 
@@ -21,6 +22,8 @@ from db.connection import get_connection
 from ranking.rocchio import update_profile_embedding
 from ranking.selector import build_digest
 from ui.components.job_card import render_job_card
+from ingestion.query_generator import generate_queries
+from ingestion.scraper import scrape_and_store
 
 
 # ─── helpers DB ──────────────────────────────────────────────────────────────
@@ -28,10 +31,10 @@ from ui.components.job_card import render_job_card
 def _get_profile():
     conn = get_connection()
     with conn.cursor() as cur:
-        cur.execute("SELECT id, model_phase FROM user_profile LIMIT 1")
+        cur.execute("SELECT id, model_phase, profile_text, onboarding_answers FROM user_profile LIMIT 1")
         row = cur.fetchone()
     conn.close()
-    return row  # (id, model_phase)
+    return row  # (id, model_phase, profile_text, onboarding_answers)
 
 
 def _load_jobs(job_ids: list[int]) -> list[dict]:
@@ -152,6 +155,92 @@ def _count_today_ratings() -> dict:
     return {int(r[0]): int(r[1]) for r in rows}
 
 
+def _get_last_refresh_time() -> datetime | None:
+    """Retrieves the timestamp of the last successful job scraping."""
+    conn = get_connection()
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT MAX(scraped_at) FROM jobs"
+        )
+        row = cur.fetchone()
+    conn.close()
+    if row and row[0]:
+        return row[0]
+    return None
+
+
+def _execute_refresh_attempt(profile_text: str, onboarding_answers: dict) -> tuple[int | None, str]:
+    """
+    Execute the refresh pipeline and return (new_count, error_msg).
+    error_msg is empty string on success, error description on failure.
+    """
+    try:
+        new_count = _refresh_jobs(profile_text, onboarding_answers)
+        return new_count, ""
+    except Exception as e:
+        return None, f"❌ Errore durante l'aggiornamento: {str(e)}"
+
+
+def _handle_refresh_button(profile_text: str, onboarding_answers: dict, cfg: dict) -> None:
+    """
+    Handle the refresh button logic: check interval, show spinner, display result.
+    """
+    last_refresh = _get_last_refresh_time()
+    min_interval = cfg.get("scraping", {}).get("min_refresh_interval_hours", 6)
+    
+    if last_refresh:
+        # Handle timezone-aware datetimes
+        from datetime import timezone
+        now = datetime.now(timezone.utc) if last_refresh.tzinfo else datetime.now()
+        last_refresh_naive = last_refresh.replace(tzinfo=None) if last_refresh.tzinfo else last_refresh
+        time_since = now - last_refresh_naive
+        
+        if time_since < timedelta(hours=min_interval):
+            st.warning(
+                f"⚠️ Ultimo aggiornamento: {time_since.seconds // 3600}h fa. "
+                f"Attendere almeno {min_interval}h prima di fare refresh."
+            )
+            return
+    
+    with st.spinner("🔄 Aggiornamento job in corso..."):
+        new_count, error_msg = _execute_refresh_attempt(profile_text, onboarding_answers)
+    
+    if error_msg:
+        st.error(error_msg)
+    elif new_count and new_count > 0:
+        st.success(f"✅ {new_count} nuovi job aggiunti")
+        # Reset digest per mostrare i nuovi job
+        for key in ["digest_ids", "digest_index", "digest_session_id"]:
+            st.session_state.pop(key, None)
+    else:
+        st.info("ℹ️ Nessun nuovo annuncio trovato")
+    """
+    Triggers the ingestion pipeline:
+    1. Generate queries from profile
+    2. Scrape job listings
+    3. Embed and store
+    """
+    import yaml
+    
+    cfg_path = Path(__file__).parent.parent.parent / "config" / "settings.yaml"
+    with open(cfg_path) as f:
+        cfg = yaml.safe_load(f)
+    
+    sources = cfg.get("scraping", {}).get("sources", ["linkedin", "indeed", "glassdoor"])
+    
+    # Generate queries from profile + onboarding answers
+    queries = generate_queries(profile_text, onboarding_answers)
+    
+    # Scrape and store
+    new_count = scrape_and_store(
+        queries,
+        results_per_query=results_per_query,
+        hours_old=hours_old,
+        sites=sources
+    )
+    return new_count
+
+
 # ─── pagina ───────────────────────────────────────────────────────────────────
 
 def run() -> None:
@@ -162,7 +251,18 @@ def run() -> None:
         st.warning("Nessun profilo trovato. Completa prima l'onboarding.")
         return
 
-    profile_id, model_phase = profile
+    profile_id, model_phase, profile_text, onboarding_answers = profile
+    
+    # ── Gestione pulsante "Aggiorna job" ───────────────────────────────────────
+    import yaml
+    
+    cfg_path = Path(__file__).parent.parent.parent / "config" / "settings.yaml"
+    with open(cfg_path) as f:
+        cfg = yaml.safe_load(f)
+    
+    if st.session_state.get("trigger_refresh"):
+        st.session_state.pop("trigger_refresh", None)
+        _handle_refresh_button(profile_text, onboarding_answers, cfg)
 
     # Inizializza il digest per questa sessione
     if "digest_ids" not in st.session_state:
