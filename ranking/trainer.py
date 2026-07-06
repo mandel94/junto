@@ -36,14 +36,16 @@ def maybe_retrain(profile_id: int, min_feedback: int = 30) -> bool:
     Allena LightGBM se ci sono abbastanza feedback.
     Restituisce True se un nuovo modello è stato salvato.
     """
+    logger.info("Starting retrain check for profile_id=%d, min_feedback=%d", profile_id, min_feedback)
     conn = get_connection()
     try:
         with conn.cursor() as cur:
             cur.execute("SELECT COUNT(*) FROM feedback WHERE rating IS NOT NULL")
             count = int(cur.fetchone()[0])
 
+        logger.info("Feedback count in database: %d", count)
         if count < min_feedback:
-            logger.info("Feedback insufficienti (%d/%d). Salto il retrain.", count, min_feedback)
+            logger.info("Insufficient feedback (%d/%d). Skipping retrain.", count, min_feedback)
             return False
 
         with conn.cursor() as cur:
@@ -53,19 +55,23 @@ def maybe_retrain(profile_id: int, min_feedback: int = 30) -> bool:
             )
             row = cur.fetchone()
             if not row:
-                logger.warning("Profilo non trovato (id=%d).", profile_id)
+                logger.warning("Profile not found (id=%d).", profile_id)
                 return False
             profile_embedding = np.array(row[0], dtype=float)
             profile_data = row[1] if isinstance(row[1], dict) else {}
 
+        logger.debug("Building feature matrix from feedback")
         X, y = _build_features(conn, profile_embedding, profile_data)
         if len(X) < min_feedback:
+            logger.info("Insufficient samples after feature extraction (%d/%d)", len(X), min_feedback)
             return False
 
+        logger.debug("Training/validation split: 80/20")
         X_train, X_val, y_train, y_val = train_test_split(
             X, y, test_size=0.2, random_state=42, stratify=None
         )
 
+        logger.info("Training LightGBM model with %d samples", len(X_train))
         model = lgb.LGBMRegressor(
             n_estimators=200,
             learning_rate=0.05,
@@ -74,20 +80,24 @@ def maybe_retrain(profile_id: int, min_feedback: int = 30) -> bool:
             verbose=-1,
         )
         model.fit(X_train, y_train)
+        logger.debug("Model training complete")
 
         preds_val = model.predict(X_val)
         ndcg = _compute_ndcg(y_val, preds_val)
-        logger.info("Nuovo modello NDCG@10 = %.4f (feedback=%d).", ndcg, count)
+        logger.info("New model validation NDCG@10=%.4f (total feedback=%d)", ndcg, count)
 
         # Confronta con checkpoint precedente
+        logger.debug("Retrieving previous checkpoint")
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT val_ndcg FROM model_checkpoints ORDER BY trained_at DESC LIMIT 1"
             )
             prev_row = cur.fetchone()
         prev_ndcg = float(prev_row[0]) if prev_row else 0.0
+        logger.debug("Previous best NDCG@10: %.4f", prev_ndcg)
 
         if ndcg > prev_ndcg:
+            logger.info("Model improved (%.4f > %.4f). Saving checkpoint.", ndcg, prev_ndcg)
             model_blob = pickle.dumps(model)
             with conn.cursor() as cur:
                 cur.execute(
@@ -99,14 +109,17 @@ def maybe_retrain(profile_id: int, min_feedback: int = 30) -> bool:
                     (profile_id,),
                 )
             conn.commit()
-            logger.info("Nuovo checkpoint salvato (NDCG@10=%.4f > %.4f).", ndcg, prev_ndcg)
+            logger.info("Checkpoint saved and model_phase switched to 'lgbm'")
             return True
         else:
             logger.info(
-                "Modello non migliorato (%.4f <= %.4f). Mantengo Rocchio.", ndcg, prev_ndcg
+                "Model did not improve (%.4f <= %.4f). Keeping Rocchio phase.", ndcg, prev_ndcg
             )
             return False
 
+    except Exception as exc:
+        logger.error("Retrain failed with exception", exc_info=True)
+        raise
     finally:
         conn.close()
 
@@ -165,6 +178,9 @@ def _compute_ndcg(y_true: np.ndarray, y_pred: np.ndarray, k: int = 10) -> float:
         # ndcg_score richiede valori non negativi
         y_true_nn = y_true - y_true.min() + 0.01
         y_pred_nn = y_pred - y_pred.min() + 0.01
-        return float(ndcg_score([y_true_nn], [y_pred_nn], k=k))
-    except Exception:
+        score = float(ndcg_score([y_true_nn], [y_pred_nn], k=k))
+        logger.debug("NDCG@%d computed: %.4f", k, score)
+        return score
+    except Exception as exc:
+        logger.warning("Failed to compute NDCG metric", exc_info=True)
         return 0.0

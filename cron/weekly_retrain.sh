@@ -20,6 +20,14 @@ python - <<'EOF'
 import sys
 sys.path.insert(0, ".")
 
+# Initialize centralized logging at the start of cron execution
+from db.logging_config import initialize_logging
+initialize_logging()
+
+import logging
+logger = logging.getLogger(__name__)
+logger.info("Weekly retrain job started")
+
 import yaml
 from db.connection import get_connection
 from ranking.trainer import maybe_retrain
@@ -36,11 +44,17 @@ with conn.cursor() as cur:
 conn.close()
 
 if not row:
-    print("Nessun profilo. Salto.")
-    raise SystemExit(0)
+    logger.warning("No profile found. Skipping retrain.")
+    sys.exit(0)
 
 profile_id = row[0]
-saved = maybe_retrain(profile_id, min_feedback=min_feedback)
-print(f"Nuovo checkpoint salvato: {saved}")
-print("Done.")
+try:
+    saved = maybe_retrain(profile_id, min_feedback=min_feedback)
+    if saved:
+        logger.info("Weekly retrain completed: new checkpoint saved")
+    else:
+        logger.info("Weekly retrain completed: insufficient feedback or no improvement")
+except Exception as exc:
+    logger.error("Weekly retrain failed", exc_info=True)
+    raise
 EOF

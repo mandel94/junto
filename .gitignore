@@ -37,6 +37,9 @@ config/settings.local.yaml
 # Logs
 *.log
 logs/
+*.log.1
+*.log.2
+*.log.3
 
 # OS
 .DS_Store

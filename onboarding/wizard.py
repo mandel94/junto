@@ -6,14 +6,17 @@ un profile_text narrativo e lo salva con il suo embedding in user_profile.
 import json
 import logging
 from pathlib import Path
+import time
 
 import ollama
 import streamlit as st
 import yaml
 
 from db.connection import get_connection
-from ingestion.embedder import embed_single
+from db.logging_config import initialize_logging
 
+# Initialize logging for onboarding module
+initialize_logging()
 logger = logging.getLogger(__name__)
 
 STEPS = [
@@ -40,6 +43,7 @@ EXCLUDED_SECTORS = [
 def run() -> None:
     st.title("Benvenuto in Junto 👋")
     st.markdown("Rispondi a queste domande una volta sola — il tuo profilo verrà usato per personalizzare il ranking dei job.")
+    logger.info("Onboarding wizard started")
 
     if "ob_step" not in st.session_state:
         st.session_state.ob_step = 0
@@ -226,11 +230,14 @@ def _step_summary() -> None:
             st.rerun()
     with col2:
         if st.button("Salva profilo e inizia", type="primary", key="save_profile"):
+            logger.info("Profile save started by user")
+            from ingestion.embedder import embed_single
             with st.spinner("Genero il tuo profilo con l'AI locale…"):
                 profile_text = _synthesize_profile(a)
             with st.spinner("Calcolo l'embedding del profilo…"):
                 emb = embed_single(f"query: {profile_text}")
             _save_to_db(a, profile_text, emb)
+            logger.info("Profile saved successfully")
             st.success("Profilo salvato! Vai a **Daily Digest** per iniziare.")
             # reset onboarding state
             st.session_state.pop("ob_step", None)
@@ -247,6 +254,8 @@ def _synthesize_profile(answers: dict) -> str:
     model = cfg.get("ollama", {}).get("model", "qwen2.5")
     base_url = cfg.get("ollama", {}).get("base_url", "http://localhost:11434")
 
+    logger.debug("Synthesizing profile with LLM: %s", model)
+    
     prompt = (
         "Sei un esperto di recruitment. "
         "Sintetizza queste risposte di onboarding in un paragrafo descrittivo "
@@ -261,9 +270,11 @@ def _synthesize_profile(answers: dict) -> str:
             model=model,
             messages=[{"role": "user", "content": prompt}],
         )
-        return response["message"]["content"].strip()
+        result = response["message"]["content"].strip()
+        logger.debug("Profile synthesized successfully (%d chars)", len(result))
+        return result
     except Exception as exc:
-        logger.warning("LLM non disponibile (%s). Uso fallback testuale.", exc)
+        logger.warning("LLM not available (%s). Using fallback text.", exc)
         return (
             f"Professionista con ruolo {answers.get('current_role', 'N/A')} "
             f"e {answers.get('experience_years', 'N/A')} anni di esperienza. "
@@ -274,15 +285,22 @@ def _synthesize_profile(answers: dict) -> str:
 
 
 def _save_to_db(answers: dict, profile_text: str, embedding) -> None:
+    logger.debug("Saving profile to database")
     conn = get_connection()
-    with conn.cursor() as cur:
-        cur.execute("DELETE FROM user_profile")  # single-user
-        cur.execute(
-            """
-            INSERT INTO user_profile (onboarding_answers, profile_text, profile_embedding, model_phase)
-            VALUES (%s, %s, %s, 'rocchio')
-            """,
-            (json.dumps(answers, ensure_ascii=False), profile_text, embedding.tolist()),
-        )
-    conn.commit()
-    conn.close()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM user_profile")  # single-user
+            cur.execute(
+                """
+                INSERT INTO user_profile (onboarding_answers, profile_text, profile_embedding, model_phase)
+                VALUES (%s, %s, %s, 'rocchio')
+                """,
+                (json.dumps(answers, ensure_ascii=False), profile_text, embedding.tolist()),
+            )
+        conn.commit()
+        logger.info("User profile saved successfully")
+    except Exception as exc:
+        logger.error("Failed to save profile to database", exc_info=True)
+        raise
+    finally:
+        conn.close()

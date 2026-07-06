@@ -33,6 +33,7 @@ def get_scores(profile_id: int) -> dict[int, float]:
     Restituisce {job_id: score} per tutti i job non ancora valutati.
     Sceglie automaticamente Rocchio o LightGBM in base a model_phase.
     """
+    logger.info("Computing scores for profile_id=%d", profile_id)
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -42,10 +43,12 @@ def get_scores(profile_id: int) -> dict[int, float]:
             )
             row = cur.fetchone()
             if not row:
+                logger.warning("Profile not found (id=%d)", profile_id)
                 return {}
             profile_embedding = np.array(row[0], dtype=float)
             model_phase = row[1]
             profile_data = row[2] if isinstance(row[2], dict) else {}
+            logger.debug("Profile loaded: model_phase=%s", model_phase)
 
             # job senza feedback e con embedding
             cur.execute(
@@ -57,18 +60,31 @@ def get_scores(profile_id: int) -> dict[int, float]:
             )
             job_ids = [r[0] for r in cur.fetchall()]
 
+        logger.info("Found %d unrated jobs to score", len(job_ids))
         if not job_ids:
+            logger.debug("No unrated jobs available for scoring")
             return {}
 
         if model_phase == "lgbm":
+            logger.debug("Using LightGBM scoring")
             blob = _load_lgbm_blob(conn)
             if blob:
                 conn.close()
-                return _score_lgbm(job_ids, profile_embedding, blob, profile_data)
+                result = _score_lgbm(job_ids, profile_embedding, blob, profile_data)
+                logger.info("LightGBM scoring complete: %d scores computed", len(result))
+                return result
+            else:
+                logger.warning("LightGBM blob not found, falling back to Rocchio")
 
+        logger.debug("Using Rocchio scoring")
         conn.close()
-        return _score_rocchio(job_ids, profile_embedding)
+        result = _score_rocchio(job_ids, profile_embedding)
+        logger.info("Rocchio scoring complete: %d scores computed", len(result))
+        return result
 
+    except Exception as exc:
+        logger.error("Error in get_scores", exc_info=True)
+        raise
     finally:
         if not conn.closed:
             conn.close()
@@ -77,16 +93,20 @@ def get_scores(profile_id: int) -> dict[int, float]:
 # ─── Rocchio ──────────────────────────────────────────────────────────────────
 
 def _score_rocchio(job_ids: list[int], profile_embedding: np.ndarray) -> dict[int, float]:
+    logger.debug("Scoring %d jobs using Rocchio (cosine similarity)", len(job_ids))
     conn = get_connection()
     scores = {}
-    with conn.cursor() as cur:
-        cur.execute(
-            "SELECT id, embedding FROM jobs WHERE id = ANY(%s) AND embedding IS NOT NULL",
-            (job_ids,),
-        )
-        for job_id, emb in cur.fetchall():
-            scores[job_id] = _cosine(profile_embedding, np.array(emb, dtype=float))
-    conn.close()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, embedding FROM jobs WHERE id = ANY(%s) AND embedding IS NOT NULL",
+                (job_ids,),
+            )
+            for job_id, emb in cur.fetchall():
+                scores[job_id] = _cosine(profile_embedding, np.array(emb, dtype=float))
+    finally:
+        conn.close()
+    logger.debug("Rocchio: computed scores for %d jobs", len(scores))
     return scores
 
 
@@ -98,23 +118,28 @@ def _score_lgbm(
     model_blob: bytes,
     profile_data: dict,
 ) -> dict[int, float]:
+    logger.debug("Scoring %d jobs using LightGBM model", len(job_ids))
     model = pickle.loads(model_blob)
     conn = get_connection()
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT id, embedding, is_remote, salary_min, salary_max,
-                   date_posted, source, title
-            FROM jobs WHERE id = ANY(%s) AND embedding IS NOT NULL
-            """,
-            (job_ids,),
-        )
-        rows = cur.fetchall()
-    conn.close()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, embedding, is_remote, salary_min, salary_max,
+                       date_posted, source, title
+                FROM jobs WHERE id = ANY(%s) AND embedding IS NOT NULL
+                """,
+                (job_ids,),
+            )
+            rows = cur.fetchall()
+    finally:
+        conn.close()
 
     if not rows:
+        logger.debug("No jobs with embeddings found for LightGBM scoring")
         return {}
 
+    logger.debug("Feature extraction for %d jobs", len(rows))
     today = date_type.today()
     sal_min_pref = float(profile_data.get("salary_min") or 0)
     sal_max_pref = float(profile_data.get("salary_max") or 999_999)
@@ -122,6 +147,7 @@ def _score_lgbm(
     # calcola title_sim in batch
     from ingestion.embedder import embed_texts
     titles = [f"query: {r[7] or ''}" for r in rows]
+    logger.debug("Computing title embeddings for %d jobs", len(titles))
     title_embs = embed_texts(titles)
 
     features, ids = [], []
@@ -145,8 +171,11 @@ def _score_lgbm(
         ids.append(job_id)
 
     X = pd.DataFrame(features, columns=FEATURE_COLS)
+    logger.debug("Making predictions with LightGBM")
     preds = model.predict(X)
-    return {job_id: float(score) for job_id, score in zip(ids, preds)}
+    result = {job_id: float(score) for job_id, score in zip(ids, preds)}
+    logger.debug("LightGBM: computed scores for %d jobs", len(result))
+    return result
 
 
 # ─── helpers ──────────────────────────────────────────────────────────────────
@@ -157,9 +186,15 @@ def _cosine(a: np.ndarray, b: np.ndarray) -> float:
 
 
 def _load_lgbm_blob(conn) -> bytes | None:
+    logger.debug("Loading LightGBM model blob from database")
     with conn.cursor() as cur:
         cur.execute(
             "SELECT model_blob FROM model_checkpoints ORDER BY val_ndcg DESC LIMIT 1"
         )
         row = cur.fetchone()
-    return row[0] if row else None
+    if row:
+        logger.debug("LightGBM model loaded successfully")
+        return row[0]
+    else:
+        logger.debug("No LightGBM model checkpoint found in database")
+        return None

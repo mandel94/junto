@@ -28,11 +28,12 @@ def scrape_and_store(
     if sites is None:
         sites = ["linkedin", "indeed", "glassdoor"]
 
+    logger.info("Starting scrape_and_store: %d queries, sites=%s", len(queries), sites)
     conn = get_connection()
     total_new = 0
 
-    for query in queries:
-        logger.info("Scraping query: %s", query)
+    for i, query in enumerate(queries, 1):
+        logger.info("Scraping query %d/%d: '%s'", i, len(queries), query)
         try:
             df = scrape_jobs(
                 site_name=sites,
@@ -41,16 +42,19 @@ def scrape_and_store(
                 hours_old=hours_old,
                 country_indeed="Italy",
             )
+            logger.debug("Scraped %d results for query '%s'", len(df), query)
         except Exception as exc:
-            logger.warning("Scraping fallita per '%s': %s", query, exc)
+            logger.warning("Scraping failed for query '%s': %s", query, exc, exc_info=True)
             continue
 
         new = _upsert_jobs(conn, df)
         total_new += new
-        logger.info("  → %d nuovi job da '%s'", new, query)
+        logger.info("Inserted %d new jobs from query '%s' (total so far: %d)", new, query, total_new)
 
+    logger.info("Starting embedding calculation for new jobs")
     _embed_new_jobs(conn)
     conn.close()
+    logger.info("scrape_and_store completed: %d total new jobs inserted", total_new)
     return total_new
 
 
@@ -58,15 +62,21 @@ def scrape_and_store(
 
 def _upsert_jobs(conn, df: pd.DataFrame) -> int:
     """Inserisce i job, salta i duplicati. Restituisce il numero di righe inserite."""
+    logger.debug("Starting upsert of %d job records", len(df))
     inserted = 0
+    duplicates = 0
+    invalid = 0
+    
     with conn.cursor() as cur:
-        for _, row in df.iterrows():
+        for idx, row in df.iterrows():
             external_id = str(row.get("id") or "").strip()
             if not external_id:
+                invalid += 1
                 continue
 
             title = str(row.get("title") or "")[:500]
             if not title:
+                invalid += 1
                 continue
 
             source = str(row.get("site") or "unknown")[:50]
@@ -98,8 +108,11 @@ def _upsert_jobs(conn, df: pd.DataFrame) -> int:
             )
             if cur.rowcount > 0:
                 inserted += 1
+            else:
+                duplicates += 1
 
     conn.commit()
+    logger.debug("Upsert complete: %d inserted, %d duplicates, %d invalid", inserted, duplicates, invalid)
     return inserted
 
 
@@ -113,14 +126,22 @@ def _embed_new_jobs(conn, batch_size: int = 200) -> None:
         rows = cur.fetchall()
 
     if not rows:
+        logger.debug("No jobs without embeddings found")
         return
 
+    logger.info("Computing embeddings for %d jobs", len(rows))
     ids = [r[0] for r in rows]
     texts = [
         f"passage: {r[1] or ''} {r[2] or ''} {(r[3] or '')[:512]}"
         for r in rows
     ]
-    embeddings = embed_texts(texts)
+    
+    try:
+        embeddings = embed_texts(texts)
+        logger.debug("Embeddings computed successfully")
+    except Exception as exc:
+        logger.error("Failed to compute embeddings", exc_info=True)
+        raise
 
     with conn.cursor() as cur:
         for job_id, emb in zip(ids, embeddings):
@@ -129,7 +150,7 @@ def _embed_new_jobs(conn, batch_size: int = 200) -> None:
                 (emb.tolist(), job_id),
             )
     conn.commit()
-    logger.info("Calcolati embedding per %d job.", len(ids))
+    logger.info("Saved embeddings for %d jobs", len(ids))
 
 
 # ─── type helpers ─────────────────────────────────────────────────────────────

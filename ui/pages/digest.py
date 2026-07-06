@@ -9,6 +9,7 @@ Flusso:
 5. A fine sessione mostra un riepilogo
 """
 import sys
+import logging
 from pathlib import Path
 from datetime import datetime, timedelta
 
@@ -19,11 +20,16 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 from db.connection import get_connection
+from db.logging_config import initialize_logging
 from ranking.rocchio import update_profile_embedding
 from ranking.selector import build_digest
 from ui.components.job_card import render_job_card
 from ingestion.query_generator import generate_queries
 from ingestion.scraper import scrape_and_store
+
+# Initialize logging for UI module
+initialize_logging()
+logger = logging.getLogger(__name__)
 
 
 # ─── helpers DB ──────────────────────────────────────────────────────────────
@@ -60,52 +66,71 @@ def _load_jobs(job_ids: list[int]) -> list[dict]:
 
 
 def _save_rating(job_id: int, rating: int, session_id: int) -> None:
+    logger.info("Saving rating: job_id=%d, rating=%d, session_id=%d", job_id, rating, session_id)
     conn = get_connection()
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            INSERT INTO feedback (job_id, rating, was_opened, session_id)
-            VALUES (%s, %s, TRUE, %s)
-            ON CONFLICT (job_id) DO UPDATE SET rating = EXCLUDED.rating, rated_at = now()
-            """,
-            (job_id, rating, session_id),
-        )
-        cur.execute(
-            "UPDATE ranking_sessions SET jobs_rated = jobs_rated + 1 WHERE id = %s",
-            (session_id,),
-        )
-    conn.commit()
-    conn.close()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO feedback (job_id, rating, was_opened, session_id)
+                VALUES (%s, %s, TRUE, %s)
+                ON CONFLICT (job_id) DO UPDATE SET rating = EXCLUDED.rating, rated_at = now()
+                """,
+                (job_id, rating, session_id),
+            )
+            cur.execute(
+                "UPDATE ranking_sessions SET jobs_rated = jobs_rated + 1 WHERE id = %s",
+                (session_id,),
+            )
+        conn.commit()
+        logger.debug("Rating saved and session updated")
+    except Exception as exc:
+        logger.error("Failed to save rating", exc_info=True)
+        raise
+    finally:
+        conn.close()
 
 
 def _save_bookmark(job_id: int, session_id: int) -> None:
+    logger.debug("Bookmarking job: job_id=%d", job_id)
     conn = get_connection()
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            INSERT INTO feedback (job_id, was_bookmarked, session_id)
-            VALUES (%s, TRUE, %s)
-            ON CONFLICT (job_id) DO UPDATE SET was_bookmarked = TRUE
-            """,
-            (job_id, session_id),
-        )
-    conn.commit()
-    conn.close()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO feedback (job_id, was_bookmarked, session_id)
+                VALUES (%s, TRUE, %s)
+                ON CONFLICT (job_id) DO UPDATE SET was_bookmarked = TRUE
+                """,
+                (job_id, session_id),
+            )
+        conn.commit()
+    except Exception as exc:
+        logger.error("Failed to save bookmark", exc_info=True)
+        raise
+    finally:
+        conn.close()
 
 
 def _save_skip(job_id: int) -> None:
+    logger.debug("Skipping job: job_id=%d", job_id)
     conn = get_connection()
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            INSERT INTO feedback (job_id, was_skipped)
-            VALUES (%s, TRUE)
-            ON CONFLICT (job_id) DO UPDATE SET was_skipped = TRUE
-            """,
-            (job_id,),
-        )
-    conn.commit()
-    conn.close()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO feedback (job_id, was_skipped)
+                VALUES (%s, TRUE)
+                ON CONFLICT (job_id) DO UPDATE SET was_skipped = TRUE
+                """,
+                (job_id,),
+            )
+        conn.commit()
+    except Exception as exc:
+        logger.error("Failed to save skip", exc_info=True)
+        raise
+    finally:
+        conn.close()
 
 
 def _get_or_create_session(profile_id: int, model_phase: str, n_jobs: int) -> int:

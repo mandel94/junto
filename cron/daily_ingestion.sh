@@ -21,6 +21,14 @@ python - <<'EOF'
 import sys
 sys.path.insert(0, ".")
 
+# Initialize centralized logging at the start of cron execution
+from db.logging_config import initialize_logging
+initialize_logging()
+
+import logging
+logger = logging.getLogger(__name__)
+logger.info("Daily ingestion job started")
+
 from db.connection import get_connection
 from ingestion.query_generator import generate_queries
 from ingestion.scraper import scrape_and_store
@@ -43,7 +51,7 @@ with conn.cursor() as cur:
 conn.close()
 
 if not row:
-    print("Nessun profilo trovato. Esegui prima l'onboarding da Streamlit.")
+    logger.warning("No profile found. Skipping ingestion.")
     sys.exit(0)
 
 profile_text, answers = row
@@ -51,15 +59,18 @@ answers = answers if isinstance(answers, dict) else json.loads(answers)
 
 # Genera query
 queries = generate_queries(profile_text, answers)
-print(f"Query generate: {queries}")
+logger.info("Generated %d queries for scraping", len(queries))
 
 # Scraping + embedding
-new_jobs = scrape_and_store(
-    queries=queries,
-    results_per_query=results_per_query,
-    hours_old=hours_old,
-    sites=sites,
-)
-print(f"Nuovi job inseriti: {new_jobs}")
-print("Done.")
+try:
+    new_jobs = scrape_and_store(
+        queries=queries,
+        results_per_query=results_per_query,
+        hours_old=hours_old,
+        sites=sites,
+    )
+    logger.info("Daily ingestion completed: %d new jobs inserted", new_jobs)
+except Exception as exc:
+    logger.error("Daily ingestion failed", exc_info=True)
+    raise
 EOF

@@ -4,6 +4,7 @@ Avviare dalla root del progetto: streamlit run ui/app.py
 """
 import sys
 from pathlib import Path
+from time import time
 
 # Aggiunge la root del progetto al path in modo che i moduli (db, ranking, ecc.)
 # siano importabili indipendentemente dalla directory di lavoro.
@@ -11,7 +12,13 @@ _PROJECT_ROOT = Path(__file__).parent.parent
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
+# Initialize centralized logging before any other imports
+from db.logging_config import initialize_logging
+initialize_logging()
+
 import streamlit as st
+import logging
+logger = logging.getLogger(__name__)
 
 st.set_page_config(
     page_title="Junto — Job Agent",
@@ -19,6 +26,7 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+logger.info("Streamlit app started")
 
 
 def _has_profile() -> bool:
