@@ -206,6 +206,36 @@ def _execute_refresh_attempt(profile_text: str, onboarding_answers: dict) -> tup
         return None, f"❌ Errore durante l'aggiornamento: {str(e)}"
 
 
+def _refresh_jobs(profile_text: str, onboarding_answers: dict) -> int:
+    """
+    Triggers the ingestion pipeline:
+    1. Generate queries from profile
+    2. Scrape job listings
+    3. Embed and store
+    """
+    import yaml
+    
+    cfg_path = Path(__file__).parent.parent.parent / "config" / "settings.yaml"
+    with open(cfg_path) as f:
+        cfg = yaml.safe_load(f)
+    
+    sources = cfg.get("scraping", {}).get("sources", ["linkedin", "indeed", "glassdoor"])
+    results_per_query = cfg.get("scraping", {}).get("results_per_query", 50)
+    hours_old = cfg.get("scraping", {}).get("hours_old", 48)
+    
+    # Generate queries from profile + onboarding answers
+    queries = generate_queries(profile_text, onboarding_answers)
+    
+    # Scrape and store
+    new_count = scrape_and_store(
+        queries,
+        results_per_query=results_per_query,
+        hours_old=hours_old,
+        sites=sources
+    )
+    return new_count
+
+
 def _handle_refresh_button(profile_text: str, onboarding_answers: dict, cfg: dict) -> None:
     """
     Handle the refresh button logic: check interval, show spinner, display result.
@@ -239,31 +269,6 @@ def _handle_refresh_button(profile_text: str, onboarding_answers: dict, cfg: dic
             st.session_state.pop(key, None)
     else:
         st.info("ℹ️ Nessun nuovo annuncio trovato")
-    """
-    Triggers the ingestion pipeline:
-    1. Generate queries from profile
-    2. Scrape job listings
-    3. Embed and store
-    """
-    import yaml
-    
-    cfg_path = Path(__file__).parent.parent.parent / "config" / "settings.yaml"
-    with open(cfg_path) as f:
-        cfg = yaml.safe_load(f)
-    
-    sources = cfg.get("scraping", {}).get("sources", ["linkedin", "indeed", "glassdoor"])
-    
-    # Generate queries from profile + onboarding answers
-    queries = generate_queries(profile_text, onboarding_answers)
-    
-    # Scrape and store
-    new_count = scrape_and_store(
-        queries,
-        results_per_query=results_per_query,
-        hours_old=hours_old,
-        sites=sources
-    )
-    return new_count
 
 
 # ─── pagina ───────────────────────────────────────────────────────────────────

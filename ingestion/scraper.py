@@ -10,9 +10,10 @@ import pandas as pd
 from jobspy import scrape_jobs
 
 from db.connection import get_connection
+from db.logging_config import get_scraper_logger
 from ingestion.embedder import embed_texts
 
-logger = logging.getLogger(__name__)
+logger = get_scraper_logger()
 
 
 def scrape_and_store(
@@ -42,9 +43,14 @@ def scrape_and_store(
                 hours_old=hours_old,
                 country_indeed="Italy",
             )
-            logger.debug("Scraped %d results for query '%s'", len(df), query)
+            logger.info("Scraped %d results for query '%s'", len(df), query)
         except Exception as exc:
-            logger.warning("Scraping failed for query '%s': %s", query, exc, exc_info=True)
+            exc_name = type(exc).__name__
+            # Check for rate limiting errors
+            if "429" in str(exc) or "rate" in str(exc).lower():
+                logger.warning("Rate limiting detected for query '%s': %s", query, exc_name)
+            else:
+                logger.warning("Scraping failed for query '%s': %s", query, exc, exc_info=True)
             continue
 
         new = _upsert_jobs(conn, df)
@@ -66,6 +72,7 @@ def _upsert_jobs(conn, df: pd.DataFrame) -> int:
     inserted = 0
     duplicates = 0
     invalid = 0
+    nat_converted = 0  # Track NaT → NULL conversions
     
     with conn.cursor() as cur:
         for idx, row in df.iterrows():
@@ -89,7 +96,9 @@ def _upsert_jobs(conn, df: pd.DataFrame) -> int:
             salary_currency = _truncate(row.get("currency"), 10)
             description = str(row.get("description") or "") or None
             url = str(row.get("job_url") or "") or None
-            posted = _to_date(row.get("date_posted"))
+            posted, nat_found = _to_date(row.get("date_posted"))
+            if nat_found:
+                nat_converted += 1
 
             cur.execute(
                 """
@@ -112,7 +121,10 @@ def _upsert_jobs(conn, df: pd.DataFrame) -> int:
                 duplicates += 1
 
     conn.commit()
-    logger.debug("Upsert complete: %d inserted, %d duplicates, %d invalid", inserted, duplicates, invalid)
+    log_msg = f"Upsert complete: {inserted} inserted, {duplicates} duplicates, {invalid} invalid"
+    if nat_converted > 0:
+        log_msg += f", {nat_converted} NaT→NULL conversions"
+    logger.debug(log_msg)
     return inserted
 
 
@@ -175,14 +187,23 @@ def _to_float(val) -> float | None:
 
 
 def _to_date(val):
+    """
+    Converts value to date object. Returns (date_value, nat_found).
+    nat_found=True when a pandas NaT was converted to None.
+    """
     if val is None:
-        return None
+        return None, False
+    
+    # Gestisci pandas NaT
+    import pandas as pd
+    if pd.isna(val):  # Questo cattura NaT, NaN, None insieme
+        return None, True  # Signal that NaT was found and converted
+    
     if hasattr(val, "date"):
-        return val.date()
+        return val.date(), False
     if isinstance(val, date_type):
-        return val
+        return val, False
     try:
-        import pandas as pd
-        return pd.to_datetime(val).date()
+        return pd.to_datetime(val).date(), False
     except Exception:
-        return None
+        return None, False
