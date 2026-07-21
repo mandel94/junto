@@ -1,0 +1,11 @@
+# Tema Junto — design tokens applicati al runtime Streamlit.
+# I font custom (Inter, JetBrains Mono) vengono caricati via CSS
+# da design_tokens.py (webfont) perché config.toml accetta solo
+# { sans serif, serif, monospace } come enumerazione nativa.
+
+[theme]
+base = "dark"
+backgroundColor = "#131722"
+secondaryBackgroundColor = "#1b1f2b"
+textColor = "#f0f0f0"
+font = "sans serif"

@@ -44,6 +44,8 @@ nav:
     - Oracle → Local Pivot: decisions/001-oracle-to-local-pivot.md
     - Docker on Windows: decisions/002-docker-windows.md
   - Workflow: workflow.md
+  - Knowledge Base:
+    - Learnings & Recipes: knowledge-base/learnings.md
   - Modules:
     - Ingestion: modules/ingestion.md
     - Ranking: modules/ranking.md

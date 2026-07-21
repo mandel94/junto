@@ -26,6 +26,11 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+
+# Design system: inietta i design token una sola volta per run.
+from design_tokens import inject_theme_css
+inject_theme_css()
+
 logger.info("Streamlit app started")
 
 

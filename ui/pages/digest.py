@@ -23,7 +23,9 @@ from db.connection import get_connection
 from db.logging_config import initialize_logging
 from ranking.rocchio import update_profile_embedding
 from ranking.selector import build_digest
+from ranking.scorer import get_scores
 from ui.components.job_card import render_job_card
+from ui.components.keyboard_shortcuts import attach as attach_keyboard
 from ingestion.query_generator import generate_queries
 from ingestion.scraper import scrape_and_store
 
@@ -63,6 +65,21 @@ def _load_jobs(job_ids: list[int]) -> list[dict]:
     # preserva l'ordine del digest
     order = {jid: i for i, jid in enumerate(job_ids)}
     return sorted(rows, key=lambda r: order.get(r["id"], 999))
+
+
+def _enrich_with_score(jobs: list[dict], scores: dict[int, float]) -> list[dict]:
+    """Arricchisce ogni job dict con `match_score` (solo data-plumbing)."""
+    for j in jobs:
+        j["match_score"] = scores.get(j["id"])
+    return jobs
+
+
+def _load_profile_skills(onboarding_answers: dict) -> list[str]:
+    """Estrae le skill tecniche dal profilo utente (CSV in onboarding)."""
+    raw = (onboarding_answers or {}).get("skills", "") if onboarding_answers else ""
+    if isinstance(raw, list):
+        return [str(s).strip() for s in raw if str(s).strip()]
+    return [s.strip() for s in str(raw).split(",") if s.strip()]
 
 
 def _save_rating(job_id: int, rating: int, session_id: int) -> None:
@@ -296,8 +313,18 @@ def run() -> None:
 
     # Inizializza il digest per questa sessione
     if "digest_ids" not in st.session_state:
+        # cache skill del profilo per il matching presentazionale
+        if "profile_skills" not in st.session_state:
+            st.session_state["profile_skills"] = _load_profile_skills(onboarding_answers)
         with st.spinner("Seleziono i job di oggi…"):
             digest_ids = build_digest(profile_id)
+            # pre-calcolo degli score una sola volta (nessuna modifica ranking)
+            try:
+                scores = get_scores(profile_id)
+            except Exception as exc:
+                logger.warning("Score computation failed (%s); badge % nascosto", exc)
+                scores = {}
+            st.session_state["digest_scores"] = scores
         st.session_state.digest_ids = digest_ids
         st.session_state.digest_index = 0
         st.session_state.digest_session_id = _get_or_create_session(
@@ -373,7 +400,11 @@ def run() -> None:
         st.rerun()
         return
 
+    # arricchisce con match_score (solo presentazione, no scoring logic)
+    scores = st.session_state.get("digest_scores", {}) or {}
+    _enrich_with_score(jobs, scores)
+
     render_job_card(jobs[0], show_rating=True)
 
-    # ── keyboard shortcut hint ────────────────────────────────────────────────
-    st.caption("💡 Suggerimento: usa i pulsanti sopra per valutare — il successivo job si carica in automatico.")
+    # ── tastiera (1-5 valuta · S salva · R rimanda) ──────────────────────────
+    attach_keyboard(current_id)
