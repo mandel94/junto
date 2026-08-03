@@ -33,7 +33,7 @@ inject_theme_css()
 
 logger.info("Streamlit app started")
 
-
+@st.cache_data()
 def _has_profile() -> bool:
     try:
         from db.connection import get_connection

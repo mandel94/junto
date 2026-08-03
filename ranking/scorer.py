@@ -5,6 +5,7 @@ La funzione pubblica principale è get_scores(profile_id).
 import logging
 import pickle
 from datetime import date as date_type
+import streamlit as st
 
 import numpy as np
 import pandas as pd
@@ -28,6 +29,7 @@ SOURCE_MAP = {"linkedin": 0, "indeed": 1, "glassdoor": 2, "google": 3}
 
 # ─── funzione pubblica ────────────────────────────────────────────────────────
 
+@st.cache_data()
 def get_scores(profile_id: int) -> dict[int, float]:
     """
     Restituisce {job_id: score} per tutti i job non ancora valutati.

@@ -36,6 +36,7 @@ logger = logging.getLogger(__name__)
 
 # ─── helpers DB ──────────────────────────────────────────────────────────────
 
+@st.cache_data()
 def _get_profile():
     conn = get_connection()
     with conn.cursor() as cur:
