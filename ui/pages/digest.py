@@ -25,9 +25,10 @@ from ranking.rocchio import update_profile_embedding
 from ranking.selector import build_digest
 from ranking.scorer import get_scores
 from ui.components.job_card import render_job_card
-from ui.components.keyboard_shortcuts import attach as attach_keyboard
 from ingestion.query_generator import generate_queries
 from ingestion.scraper import scrape_and_store
+from enrichment.heuristic import tag_unprocessed_jobs
+from enrichment.extractor import enrich_jobs, enrich_top_pool
 
 # Initialize logging for UI module
 initialize_logging()
@@ -36,7 +37,6 @@ logger = logging.getLogger(__name__)
 
 # ─── helpers DB ──────────────────────────────────────────────────────────────
 
-@st.cache_data()
 def _get_profile():
     conn = get_connection()
     with conn.cursor() as cur:
@@ -55,7 +55,8 @@ def _load_jobs(job_ids: list[int]) -> list[dict]:
             """
             SELECT id, title, company, location, is_remote, job_type,
                    salary_min, salary_max, salary_currency, description,
-                   url, date_posted, source
+                   url, date_posted, source,
+                   heuristic_tags, enriched_keypoints, enriched_sentences, enriched_at
             FROM jobs WHERE id = ANY(%s)
             """,
             (job_ids,),
@@ -212,24 +213,26 @@ def _get_last_refresh_time() -> datetime | None:
     return None
 
 
-def _execute_refresh_attempt(profile_text: str, onboarding_answers: dict) -> tuple[int | None, str]:
+def _execute_refresh_attempt(profile_id: int, profile_text: str, onboarding_answers: dict) -> tuple[int | None, str]:
     """
     Execute the refresh pipeline and return (new_count, error_msg).
     error_msg is empty string on success, error description on failure.
     """
     try:
-        new_count = _refresh_jobs(profile_text, onboarding_answers)
+        new_count = _refresh_jobs(profile_id, profile_text, onboarding_answers)
         return new_count, ""
     except Exception as e:
         return None, f"❌ Errore durante l'aggiornamento: {str(e)}"
 
 
-def _refresh_jobs(profile_text: str, onboarding_answers: dict) -> int:
+def _refresh_jobs(profile_id: int, profile_text: str, onboarding_answers: dict) -> int:
     """
     Triggers the ingestion pipeline:
     1. Generate queries from profile
     2. Scrape job listings
     3. Embed and store
+    4. Heuristic-tag every job lacking tags (no LLM)
+    5. LLM-enrich the current top-ranked pool (manual trigger only)
     """
     import yaml
     
@@ -251,10 +254,19 @@ def _refresh_jobs(profile_text: str, onboarding_answers: dict) -> int:
         hours_old=hours_old,
         sites=sources
     )
+
+    # ── enrichment (pre-computed and stored, never at render time) ───────────
+    enrichment_cfg = cfg.get("enrichment", {})
+    if enrichment_cfg.get("heuristic_enabled", True):
+        profile_skills = _load_profile_skills(onboarding_answers)
+        tag_unprocessed_jobs(profile_skills)
+    if enrichment_cfg.get("llm_enabled", True):
+        enrich_top_pool(profile_id, enrichment_cfg.get("max_llm_jobs", 40))
+
     return new_count
 
 
-def _handle_refresh_button(profile_text: str, onboarding_answers: dict, cfg: dict) -> None:
+def _handle_refresh_button(profile_id: int, profile_text: str, onboarding_answers: dict, cfg: dict) -> None:
     """
     Handle the refresh button logic: check interval, show spinner, display result.
     """
@@ -276,7 +288,7 @@ def _handle_refresh_button(profile_text: str, onboarding_answers: dict, cfg: dic
             return
     
     with st.spinner("🔄 Aggiornamento job in corso..."):
-        new_count, error_msg = _execute_refresh_attempt(profile_text, onboarding_answers)
+        new_count, error_msg = _execute_refresh_attempt(profile_id, profile_text, onboarding_answers)
     
     if error_msg:
         st.error(error_msg)
@@ -287,6 +299,27 @@ def _handle_refresh_button(profile_text: str, onboarding_answers: dict, cfg: dic
             st.session_state.pop(key, None)
     else:
         st.info("ℹ️ Nessun nuovo annuncio trovato")
+
+
+def _ensure_jobs_enriched(jobs: list[dict]) -> list[dict]:
+    """
+    On-demand enrichment fallback for jobs shown outside the pre-enriched
+    pool (exploration). Enriches one job at a time, right before rendering,
+    and merges the stored result back into the job dicts.
+    """
+    missing = [j for j in jobs if not j.get("enriched_at")]
+    if not missing:
+        return jobs
+    missing_ids = [j["id"] for j in missing]
+    with st.spinner("Analizzo la descrizione..."):
+        results = enrich_jobs(missing_ids)
+    for j in jobs:
+        if j["id"] in results:
+            data = results[j["id"]]
+            j["enriched_keypoints"] = data["key_points"]
+            j["enriched_sentences"] = data["important_sentences"]
+            j["enriched_at"] = True
+    return jobs
 
 
 # ─── pagina ───────────────────────────────────────────────────────────────────
@@ -310,7 +343,7 @@ def run() -> None:
     
     if st.session_state.get("trigger_refresh"):
         st.session_state.pop("trigger_refresh", None)
-        _handle_refresh_button(profile_text, onboarding_answers, cfg)
+        _handle_refresh_button(profile_id, profile_text, onboarding_answers, cfg)
 
     # Inizializza il digest per questa sessione
     if "digest_ids" not in st.session_state:
@@ -358,12 +391,15 @@ def run() -> None:
         st.toast("Salvato nei bookmark 🔖")
 
     total = len(digest_ids)
+    today_ratings = _count_today_ratings()
+    already_rated = sum(today_ratings.values())
 
     # ── sidebar stats ─────────────────────────────────────────────────────────
     with st.sidebar:
         st.caption(f"Modello: **{model_phase.upper()}**")
-        st.progress(min(idx / max(total, 1), 1.0), text=f"Oggi: {idx} / {total} ✓")
-        today_ratings = _count_today_ratings()
+        daily_done = idx
+        daily_total = max(total, 1)
+        st.progress(min(daily_done / daily_total, 1.0), text=f"Oggi: {daily_done} / {daily_total} ✓")
         if today_ratings:
             st.divider()
             st.caption("Distribuzione di oggi")
@@ -390,7 +426,7 @@ def run() -> None:
         return
 
     # ── progress bar ──────────────────────────────────────────────────────────
-    st.progress(idx / max(total, 1), text=f"{idx} / {total}")
+    st.progress(min(daily_done / daily_total, 1.0), text=f"{daily_done} / {daily_total}")
 
     # ── card corrente ─────────────────────────────────────────────────────────
     current_id = digest_ids[idx]
@@ -405,7 +441,15 @@ def run() -> None:
     scores = st.session_state.get("digest_scores", {}) or {}
     _enrich_with_score(jobs, scores)
 
-    render_job_card(jobs[0], show_rating=True)
+    # on-demand enrichment fallback (exploration jobs) + presentazione
+    jobs = _ensure_jobs_enriched(jobs)
+    variant = st.radio(
+        "Presentazione card",
+        options=["keypoints", "highlighted"],
+        format_func={"keypoints": "Punti chiave", "highlighted": "Testo evidenziato"}.get,
+        horizontal=True,
+        index=0,
+        key="card_variant",
+    )
 
-    # ── tastiera (1-5 valuta · S salva · R rimanda) ──────────────────────────
-    attach_keyboard(current_id)
+    render_job_card(jobs[0], show_rating=True, card_variant=variant)

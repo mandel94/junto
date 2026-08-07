@@ -22,6 +22,7 @@ def _load_bookmarked() -> list[dict]:
             SELECT j.id, j.title, j.company, j.location, j.is_remote, j.job_type,
                    j.salary_min, j.salary_max, j.salary_currency, j.description,
                    j.url, j.date_posted, j.source,
+                   j.heuristic_tags, j.enriched_keypoints, j.enriched_sentences, j.enriched_at,
                    f.was_applied, f.rating
             FROM feedback f
             JOIN jobs j ON j.id = f.job_id

@@ -4,16 +4,19 @@ Componente riutilizzabile: card di un job (design system Junto).
 Riga 1: titolo offer (bold, grande) + badge match % colorato
 Riga 2: azienda · località · modalità (testo secondario)
 Riga 3: pill per i primi 3 skill matchati (badge radius full)
-Riga 4: hint scorciatoie da tastiera (sempre visibile)
 
 La logica di gestione degli eventi (pending_rating / pending_skip /
 pending_bookmark + st.rerun) è INVARIATA rispetto alla versione
 precente: cambia solo lo strato di presentazione.
 """
 from datetime import date as date_type
+import html
+import re
+from functools import lru_cache
 
 import streamlit as st
 import streamlit_shadcn_ui as ui
+from rapidfuzz import fuzz
 
 # Alias `facade` richiesto dal design system riferimento.
 facade = ui
@@ -82,9 +85,61 @@ def _score_pct(job: dict) -> float | None:
     return max(0.0, min(100.0, v))
 
 
+# ─── helper: Variante B (highlight) ───────────────────────────────────────────
+
+@lru_cache(maxsize=1)
+def _sentence_match_threshold() -> float:
+    """Threshold (0-100) for fuzzy sentence matching, from settings.yaml."""
+    import yaml
+    from pathlib import Path
+
+    cfg_path = Path(__file__).parent.parent.parent / "config" / "settings.yaml"
+    with open(cfg_path, encoding="utf-8") as f:
+        cfg = yaml.safe_load(f)
+    return cfg.get("enrichment", {}).get("sentence_match_threshold", 85)
+
+
+def _highlight_sentences(description: str, important: list[str]) -> str:
+    """
+    Locate the LLM-extracted important sentences inside the original
+    description via RapidFuzz and return an HTML string with the best
+    matches wrapped in <mark class="junto-highlight">.
+    """
+    text = description or ""
+    if not text or not important:
+        return html.escape(text)
+
+    segments = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
+    threshold = _sentence_match_threshold()
+    matched: set[int] = set()
+
+    for imp in important:
+        target = imp.strip()
+        if not target:
+            continue
+        best_idx, best_score = -1, 0.0
+        for i, seg in enumerate(segments):
+            if i in matched:
+                continue
+            score = max(fuzz.ratio(target, seg), fuzz.partial_ratio(target, seg))
+            if score > best_score:
+                best_idx, best_score = i, score
+        if best_idx >= 0 and best_score >= threshold:
+            matched.add(best_idx)
+
+    out = []
+    for i, seg in enumerate(segments):
+        safe = html.escape(seg)
+        if i in matched:
+            out.append(f'<mark class="junto-highlight">{safe}</mark>')
+        else:
+            out.append(safe)
+    return " ".join(out)
+
+
 # ─── card ─────────────────────────────────────────────────────────────────────
 
-def render_job_card(job: dict, show_rating: bool = True) -> None:
+def render_job_card(job: dict, show_rating: bool = True, card_variant: str = "keypoints") -> None:
     """
     Renderizza la card di un job.
 
@@ -93,6 +148,8 @@ def render_job_card(job: dict, show_rating: bool = True) -> None:
     job : dict con le colonne della tabella `jobs` + opzionali
           `rating`, `was_bookmarked`, `match_score`
     show_rating : se True, mostra i pulsanti di rating Likert
+    card_variant : "keypoints" (Variant A, bullet list) oppure
+                   "highlighted" (Variant B, full text con frasi chiave evidenziate)
     """
     job_id = job["id"]
     title = job.get("title", "—")
@@ -137,7 +194,7 @@ def render_job_card(job: dict, show_rating: bool = True) -> None:
 
         # Riga 2: azienda · località · modalità
         mode = _work_mode_label(job)
-        elems = [f"**{company}**"]
+        elems = [f"<strong>{company}</strong>"]
         if location:
             elems.append(location)
         elems.append(mode)
@@ -177,16 +234,39 @@ def render_job_card(job: dict, show_rating: bool = True) -> None:
 
         st.divider()
 
-        # ── descrizione ───────────────────────────────────────────────────────
-        preview = (
-            description[:600].rsplit(" ", 1)[0] + "…"
-            if len(description) > 600
-            else description
-        )
-        with st.expander("↕ Espandi descrizione", expanded=False):
-            st.write(description or "_Nessuna descrizione disponibile._")
-        if not st.session_state.get(f"expanded_{job_id}"):
-            st.write(preview or "_Nessuna descrizione disponibile._")
+        # ── descrizione (Variant A: key points · Variant B: highlighted) ────────
+        keypoints = job.get("enriched_keypoints") or []
+        sentences = job.get("enriched_sentences") or []
+
+        if card_variant == "keypoints" and keypoints:
+            st.markdown(
+                '<div class="junto-section-title">Punti chiave</div>',
+                unsafe_allow_html=True,
+            )
+            items = "".join(f"<li>{html.escape(k)}</li>" for k in keypoints)
+            st.markdown(f'<ul class="junto-keypoints">{items}</ul>', unsafe_allow_html=True)
+            with st.expander("↕ Descrizione completa", expanded=False):
+                st.write(description or "_Nessuna descrizione disponibile._")
+        elif card_variant == "highlighted" and sentences:
+            st.markdown(
+                '<div class="junto-section-title">Frasi chiave evidenziate</div>',
+                unsafe_allow_html=True,
+            )
+            st.markdown(
+                _highlight_sentences(description, sentences),
+                unsafe_allow_html=True,
+            )
+        else:
+            # fallback: nessuna enrichment disponibile → descrizione grezza
+            preview = (
+                description[:600].rsplit(" ", 1)[0] + "…"
+                if len(description) > 600
+                else description
+            )
+            with st.expander("↕ Espandi descrizione", expanded=False):
+                st.write(description or "_Nessuna descrizione disponibile._")
+            if not st.session_state.get(f"expanded_{job_id}"):
+                st.write(preview or "_Nessuna descrizione disponibile._")
 
         col_link, _ = st.columns([1, 4])
         with col_link:
@@ -214,14 +294,5 @@ def render_job_card(job: dict, show_rating: bool = True) -> None:
                 if st.button("🔖 Salva", key=f"bookmark_{job_id}", use_container_width=True):
                     st.session_state["pending_bookmark"] = job_id
                     st.rerun()
-
-        # Riga 4: hint tasti (sempre visibile)
-        st.markdown(
-            '<div class="junto-kbd-hint">'
-            'Tasti: <kbd>1</kbd>–<kbd>5</kbd> valuta · '
-            '<kbd>S</kbd> salva · <kbd>R</kbd> rimanda'
-            '</div>',
-            unsafe_allow_html=True,
-        )
 
         st.markdown("</div>", unsafe_allow_html=True)

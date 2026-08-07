@@ -36,7 +36,11 @@ CREATE TABLE jobs (
     date_posted     DATE,
     embedding       vector(768),
     scraped_at      TIMESTAMP DEFAULT now(),
-    metadata        JSONB
+    metadata        JSONB,
+    heuristic_tags          JSONB,
+    enriched_keypoints      JSONB,
+    enriched_sentences      JSONB,
+    enriched_at             TIMESTAMP
 );
 
 CREATE INDEX ON jobs USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);

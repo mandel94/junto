@@ -27,6 +27,8 @@ scraping:
   results_per_query: 50
   hours_old: 48
   min_refresh_interval_hours: 6
+  dry_run: False                  # se true, chiama JobSpy ma non scrive nel DB
+  save_raw_dataframes: true       # esporta ogni DataFrame in data/raw/ come Parquet
 
 embedding:
   model: "intfloat/multilingual-e5-base"
@@ -42,3 +44,11 @@ ollama:
 server:
   host: "localhost"
   port: 8501
+
+enrichment:
+  max_llm_jobs: 40           # top-N ranked jobs enriched with the LLM per refresh
+  key_points_count: 6        # max bullet points per job
+  sentences_count: 5         # max important sentences per job
+  sentence_match_threshold: 85   # rapidfuzz similarity % to accept a sentence match
+  heuristic_enabled: true    # cheap regex tagging on every scraped job
+  llm_enabled: true          # toggle LLM key-point/sentence extraction

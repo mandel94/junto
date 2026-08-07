@@ -100,27 +100,42 @@ html, body, .stApp {{
   font-size: 0.9rem !important;
 }}
 
-/* Hint tasti (riga 4 card) */
-.junto-kbd-hint {{
-  color: var(--junto-text-muted) !important;
-  font-family: var(--junto-font-mono) !important;
-  font-size: 0.78rem !important;
-}}
-.junto-kbd-hint kbd {{
-  background: rgba(154, 160, 171, 0.15) !important;
-  border: 1px solid rgba(154, 160, 171, 0.25) !important;
-  border-radius: 4px !important;
-  padding: 1px 5px !important;
-  font-family: var(--junto-font-mono) !important;
-  color: var(--junto-text) !important;
-}}
-
 /* Titolo card (riga 1) */
 .junto-card-title {{
   font-weight: 700 !important;
   font-size: 1.35rem !important;
   color: var(--junto-text) !important;
   margin: 0 !important;
+}}
+
+/* Intestazione sezione descrizione (Variant A / B) */
+.junto-section-title {{
+  color: var(--junto-text-muted) !important;
+  font-size: 0.8rem !important;
+  font-weight: 600 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: var(--junto-space-2) 0 var(--junto-space-1) 0 !important;
+}}
+
+/* Bullet list key points (Variant A) */
+.junto-keypoints {{
+  margin: var(--junto-space-1) 0 var(--junto-space-3) 0 !important;
+  padding-left: var(--junto-space-4) !important;
+  color: var(--junto-text) !important;
+  line-height: 1.6 !important;
+}}
+
+.junto-keypoints li {{
+  margin-bottom: var(--junto-space-1) !important;
+}}
+
+/* Frase evidenziata (Variant B) */
+.junto-highlight {{
+  background: rgba(0, 200, 150, 0.22) !important;
+  color: var(--junto-text) !important;
+  padding: 0 2px !important;
+  border-radius: 3px !important;
 }}
 </style>
 """

@@ -23,6 +23,9 @@ pandas>=2.2.0
 # --- LLM locale ---
 ollama>=0.2.0
 
+# --- Fuzzy matching ---
+rapidfuzz>=3.0.0
+
 # --- Configurazione ---
 pyyaml>=6.0.1
 python-dotenv>=1.0.0
