@@ -5,14 +5,10 @@ un profile_text narrativo e lo salva con il suo embedding in user_profile.
 """
 import json
 import logging
-from pathlib import Path
-import time
-
-import ollama
 import streamlit as st
-import yaml
 
 from db.connection import get_connection
+from ollama_client import get_ollama_client, get_ollama_model
 from db.logging_config import initialize_logging
 
 # Initialize logging for onboarding module
@@ -183,8 +179,11 @@ def _step_c() -> None:
             st.rerun()
     with col2:
         if st.button("Avanti →", key="next_c"):
-            st.session_state.ob_step += 1
-            st.rerun()
+            if a["salary_min"] and a["salary_max"] and a["salary_min"] > a["salary_max"]:
+                st.error("Il minimo non può essere superiore al massimo. Correggi il range salariale.")
+            else:
+                st.session_state.ob_step += 1
+                st.rerun()
 
 
 def _step_d() -> None:
@@ -217,11 +216,42 @@ def _step_d() -> None:
             st.rerun()
 
 
+SUMMARY_LABELS = [
+    ("Ruolo attuale", "current_role"),
+    ("Anni di esperienza", "experience_years"),
+    ("Settori", "industries"),
+    ("Altro settore", "industries_other"),
+    ("Seniority target", "seniority_target"),
+    ("Competenze tecniche", "skills"),
+    ("Competenze trasversali", "soft_skills"),
+    ("Da imparare", "skills_to_learn"),
+    ("Modalità di lavoro", "work_mode"),
+    ("Città / area", "location"),
+    ("Trasferte / relocation", "relocation"),
+    ("Stipendio minimo (€/anno)", "salary_min"),
+    ("Stipendio massimo (€/anno)", "salary_max"),
+    ("Dimensione aziendale", "company_size"),
+    ("Ruoli da escludere", "excluded_roles"),
+    ("Settori esclusi", "excluded_sectors"),
+    ("Altre esclusioni", "other_exclusions"),
+]
+
+
+def _summary_value(value) -> str:
+    if isinstance(value, list):
+        return ", ".join(str(v) for v in value) if value else "—"
+    if isinstance(value, (int, float)):
+        return f"{int(value):,}".replace(",", ".") if value else "non indicato"
+    return str(value).strip() if value not in (None, "") else "—"
+
+
 def _step_summary() -> None:
     a = st.session_state.ob_answers
     st.header("Riepilogo")
-    # TODO Il riepilogo deve in un formato leggibile da un una persona che non conosce JSON. 
-    st.json(a)
+    st.markdown("Controlla le tue risposte. Se qualcosa non va, torna indietro e modificalo.")
+
+    for label, key in SUMMARY_LABELS:
+        st.markdown(f"**{label}:** {_summary_value(a.get(key))}")
 
     col1, col2 = st.columns(2)
     with col1:
@@ -233,26 +263,35 @@ def _step_summary() -> None:
             logger.info("Profile save started by user")
             from ingestion.embedder import embed_single
             with st.spinner("Genero il tuo profilo con l'AI locale…"):
-                profile_text = _synthesize_profile(a)
+                profile_text, generated_by_llm = _synthesize_profile(a)
             with st.spinner("Calcolo l'embedding del profilo…"):
                 emb = embed_single(f"query: {profile_text}")
             _save_to_db(a, profile_text, emb)
             logger.info("Profile saved successfully")
-            st.success("Profilo salvato! Vai a **Daily Digest** per iniziare.")
             # reset onboarding state
             st.session_state.pop("ob_step", None)
             st.session_state.pop("ob_answers", None)
-            st.rerun()
+            if generated_by_llm:
+                st.success("Profilo salvato!")
+            else:
+                st.warning(
+                    "Profilo salvato, ma la sintesi automatica non è stata generata perché Ollama "
+                    "non risponde: è stato usato un testo semplificato. Puoi rifare l'onboarding "
+                    "dalla pagina Profilo quando Ollama è attivo."
+                )
+            # Nessun st.rerun qui: cancellerebbe il messaggio. Il pulsante sotto ricarica l'app.
+            if st.button("Apri il Daily Digest →", type="primary", key="open_digest"):
+                st.rerun()
 
 
 # ─── helpers ──────────────────────────────────────────────────────────────────
 
-def _synthesize_profile(answers: dict) -> str:
-    cfg_path = Path(__file__).parent.parent / "config" / "settings.yaml"
-    with open(cfg_path) as f:
-        cfg = yaml.safe_load(f)
-    model = cfg.get("ollama", {}).get("model", "qwen2.5")
-    base_url = cfg.get("ollama", {}).get("base_url", "http://localhost:11434")
+def _synthesize_profile(answers: dict) -> tuple[str, bool]:
+    """
+    Restituisce (testo, generato_dall_llm). Se Ollama non risponde usa un testo
+    semplificato e lo segnala, così la UI può avvisare l'utente.
+    """
+    model = get_ollama_model()
 
     logger.debug("Synthesizing profile with LLM: %s", model)
     
@@ -265,23 +304,24 @@ def _synthesize_profile(answers: dict) -> str:
     )
 
     try:
-        client = ollama.Client(host=base_url)
+        client = get_ollama_client()
         response = client.chat(
             model=model,
             messages=[{"role": "user", "content": prompt}],
         )
         result = response["message"]["content"].strip()
         logger.debug("Profile synthesized successfully (%d chars)", len(result))
-        return result
+        return result, True
     except Exception as exc:
         logger.warning("LLM not available (%s). Using fallback text.", exc)
-        return (
+        fallback = (
             f"Professionista con ruolo {answers.get('current_role', 'N/A')} "
             f"e {answers.get('experience_years', 'N/A')} anni di esperienza. "
             f"Competenze principali: {answers.get('skills', 'N/A')}. "
             f"Preferisce lavoro {answers.get('work_mode', 'ibrido')} "
             f"a {answers.get('location', 'Italia')}."
         )
+        return fallback, False
 
 
 def _save_to_db(answers: dict, profile_text: str, embedding) -> None:

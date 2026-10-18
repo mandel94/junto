@@ -4,21 +4,25 @@ Pagina principale: flusso di rating quotidiano (Daily Digest).
 Flusso:
 1. Carica o crea una ranking_session per oggi
 2. Seleziona il digest via epsilon-greedy (ranking/selector.py)
-3. Mostra una card alla volta con i pulsanti di rating 1–5 + skip + bookmark
-4. Dopo ogni rating → scrive in feedback + aggiorna Rocchio
-5. A fine sessione mostra un riepilogo
+3. Mostra una card alla volta con i pulsanti di rating 1–5 + rimanda + salva
+4. Dopo ogni rating → scrive in feedback + aggiorna Rocchio (annullabile)
+5. Se il digest è vuoto o finito, lo dice e propone "Cerca nuovi annunci"
 """
+import bisect
 import sys
 import logging
+import threading
 from pathlib import Path
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone, date
 
+import pandas as pd
 import streamlit as st
 
 _ROOT = Path(__file__).parent.parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
+from app_config import load_settings
 from db.connection import get_connection
 from db.logging_config import initialize_logging
 from ranking.rocchio import update_profile_embedding
@@ -29,10 +33,55 @@ from ingestion.query_generator import generate_queries
 from ingestion.scraper import scrape_and_store
 from enrichment.heuristic import tag_unprocessed_jobs
 from enrichment.extractor import enrich_jobs, enrich_top_pool
+from enrichment.prefetch import PrefetchBuffer
 
 # Initialize logging for UI module
 initialize_logging()
 logger = logging.getLogger(__name__)
+
+RATING_HELP = (
+    "1 = non mi interessa · 2 = poco · 3 = nella media · "
+    "4 = interessante · 5 = perfetto per me"
+)
+
+
+# ─── stato arricchimento in background ───────────────────────────────────────
+
+_ENRICH_LOCK = threading.Lock()
+_ENRICH_STATE = {"running": False, "done": 0, "total": 0}
+
+
+def _start_background_enrichment(profile_id: int, max_jobs: int) -> None:
+    """
+    Avvia in un thread l'enrichment LLM del top pool. La UI non resta bloccata:
+    le card mostrano la descrizione grezza finché i punti chiave non sono pronti.
+    """
+    with _ENRICH_LOCK:
+        if _ENRICH_STATE["running"]:
+            return
+        _ENRICH_STATE.update(running=True, done=0, total=0)
+
+    def _progress(done: int, total: int) -> None:
+        _ENRICH_STATE.update(done=done, total=total)
+
+    def _work() -> None:
+        try:
+            enrich_top_pool(profile_id, max_jobs, progress_cb=_progress)
+        except Exception:
+            logger.warning("Background enrichment failed", exc_info=True)
+        finally:
+            _ENRICH_STATE["running"] = False
+
+    threading.Thread(target=_work, daemon=True).start()
+
+
+@st.fragment(run_every=5)
+def _enrich_status() -> None:
+    if _ENRICH_STATE["running"]:
+        done, total = _ENRICH_STATE["done"], _ENRICH_STATE["total"]
+        label = f"{done}/{total}" if total else "in avvio"
+        st.caption(f"⏳ Preparo i punti chiave degli annunci in background ({label}). "
+                   "Nel frattempo puoi già valutare.")
 
 
 # ─── helpers DB ──────────────────────────────────────────────────────────────
@@ -70,9 +119,21 @@ def _load_jobs(job_ids: list[int]) -> list[dict]:
 
 
 def _enrich_with_score(jobs: list[dict], scores: dict[int, float]) -> list[dict]:
-    """Arricchisce ogni job dict con `match_score` (solo data-plumbing)."""
+    """
+    Aggiunge `top_share` a ogni job: la percentuale di annunci in attesa che
+    hanno un punteggio migliore (es. 8 = "nel top 8%").
+    Il punteggio grezzo (coseno o LightGBM) non è confrontabile tra utenti né
+    tra fasi del modello, mentre la posizione nel pool sì.
+    """
+    values = sorted(scores.values())
+    n = len(values)
     for j in jobs:
-        j["match_score"] = scores.get(j["id"])
+        s = scores.get(j["id"])
+        if s is None or n == 0:
+            j["top_share"] = None
+        else:
+            higher = n - bisect.bisect_right(values, s)
+            j["top_share"] = (higher + 1) / n * 100
     return jobs
 
 
@@ -84,26 +145,106 @@ def _load_profile_skills(onboarding_answers: dict) -> list[str]:
     return [s.strip() for s in str(raw).split(",") if s.strip()]
 
 
-def _save_rating(job_id: int, rating: int, session_id: int) -> None:
-    logger.info("Saving rating: job_id=%d, rating=%d, session_id=%d", job_id, rating, session_id)
+def _snapshot_feedback(job_id: int) -> dict | None:
+    """Stato attuale della riga feedback, da ripristinare se l'utente annulla il voto."""
     conn = get_connection()
     try:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                INSERT INTO feedback (job_id, rating, was_opened, session_id)
-                VALUES (%s, %s, TRUE, %s)
-                ON CONFLICT (job_id) DO UPDATE SET rating = EXCLUDED.rating, rated_at = now()
+                SELECT rating, was_bookmarked, was_skipped, was_opened, rated_at,
+                       like_reason, like_reason_embedding,
+                       dislike_reason, dislike_reason_embedding, session_id
+                FROM feedback WHERE job_id = %s
                 """,
-                (job_id, rating, session_id),
+                (job_id,),
             )
-            cur.execute(
-                "UPDATE ranking_sessions SET jobs_rated = jobs_rated + 1 WHERE id = %s",
-                (session_id,),
-            )
+            row = cur.fetchone()
+            cols = [d[0] for d in cur.description]
+    finally:
+        conn.close()
+    if not row:
+        return None
+    snap = dict(zip(cols, row))
+    for key in ("like_reason_embedding", "dislike_reason_embedding"):
+        if snap[key] is not None:
+            snap[key] = snap[key].to_list()
+    return snap
+
+
+def _restore_feedback(job_id: int, snap: dict | None, session_id: int, was_new_rating: bool) -> None:
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            if snap is None:
+                cur.execute("DELETE FROM feedback WHERE job_id = %s", (job_id,))
+            else:
+                cur.execute(
+                    """
+                    UPDATE feedback SET rating = %s, was_bookmarked = %s, was_skipped = %s,
+                        was_opened = %s, rated_at = %s, like_reason = %s,
+                        like_reason_embedding = %s, dislike_reason = %s,
+                        dislike_reason_embedding = %s
+                    WHERE job_id = %s
+                    """,
+                    (snap["rating"], snap["was_bookmarked"], snap["was_skipped"],
+                     snap["was_opened"], snap["rated_at"], snap["like_reason"],
+                     snap["like_reason_embedding"], snap["dislike_reason"],
+                     snap["dislike_reason_embedding"], job_id),
+                )
+            if was_new_rating:
+                cur.execute(
+                    "UPDATE ranking_sessions SET jobs_rated = GREATEST(jobs_rated - 1, 0) WHERE id = %s",
+                    (session_id,),
+                )
         conn.commit()
-        logger.debug("Rating saved and session updated")
-    except Exception as exc:
+    finally:
+        conn.close()
+
+
+def _save_rating(job_id: int, rating: int, session_id: int, like_reason: str = "", dislike_reason: str = "") -> bool:
+    """Salva il voto. Restituisce True se è il primo voto per questo job."""
+    logger.info("Saving rating: job_id=%d, rating=%d, session_id=%d", job_id, rating, session_id)
+    from ingestion.embedder import embed_single
+
+    like_emb = None
+    dislike_emb = None
+    if like_reason:
+        like_emb = embed_single(like_reason).tolist()
+    if dislike_reason:
+        dislike_emb = embed_single(dislike_reason).tolist()
+
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT rating FROM feedback WHERE job_id = %s", (job_id,))
+            prev = cur.fetchone()
+            is_new = prev is None or prev[0] is None
+            cur.execute(
+                """
+                INSERT INTO feedback (job_id, rating, was_opened, session_id,
+                                      like_reason, like_reason_embedding,
+                                      dislike_reason, dislike_reason_embedding)
+                VALUES (%s, %s, TRUE, %s, %s, %s, %s, %s)
+                ON CONFLICT (job_id) DO UPDATE SET rating = EXCLUDED.rating,
+                    rated_at = now(),
+                    like_reason = EXCLUDED.like_reason,
+                    like_reason_embedding = EXCLUDED.like_reason_embedding,
+                    dislike_reason = EXCLUDED.dislike_reason,
+                    dislike_reason_embedding = EXCLUDED.dislike_reason_embedding
+                """,
+                (job_id, rating, session_id,
+                 like_reason or None, like_emb,
+                 dislike_reason or None, dislike_emb),
+            )
+            if is_new:
+                cur.execute(
+                    "UPDATE ranking_sessions SET jobs_rated = jobs_rated + 1 WHERE id = %s",
+                    (session_id,),
+                )
+        conn.commit()
+        return is_new
+    except Exception:
         logger.error("Failed to save rating", exc_info=True)
         raise
     finally:
@@ -124,7 +265,7 @@ def _save_bookmark(job_id: int, session_id: int) -> None:
                 (job_id, session_id),
             )
         conn.commit()
-    except Exception as exc:
+    except Exception:
         logger.error("Failed to save bookmark", exc_info=True)
         raise
     finally:
@@ -132,20 +273,21 @@ def _save_bookmark(job_id: int, session_id: int) -> None:
 
 
 def _save_skip(job_id: int) -> None:
-    logger.debug("Skipping job: job_id=%d", job_id)
+    """'Rimanda': il job non compare per `skip_cooldown_days` giorni (vedi ranking/scorer.py)."""
+    logger.debug("Postponing job: job_id=%d", job_id)
     conn = get_connection()
     try:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                INSERT INTO feedback (job_id, was_skipped)
-                VALUES (%s, TRUE)
-                ON CONFLICT (job_id) DO UPDATE SET was_skipped = TRUE
+                INSERT INTO feedback (job_id, was_skipped, rated_at)
+                VALUES (%s, TRUE, now())
+                ON CONFLICT (job_id) DO UPDATE SET was_skipped = TRUE, rated_at = now()
                 """,
                 (job_id,),
             )
         conn.commit()
-    except Exception as exc:
+    except Exception:
         logger.error("Failed to save skip", exc_info=True)
         raise
     finally:
@@ -153,7 +295,6 @@ def _save_skip(job_id: int) -> None:
 
 
 def _get_or_create_session(profile_id: int, model_phase: str, n_jobs: int) -> int:
-    from datetime import date
     conn = get_connection()
     with conn.cursor() as cur:
         cur.execute(
@@ -183,7 +324,6 @@ def _get_or_create_session(profile_id: int, model_phase: str, n_jobs: int) -> in
 
 
 def _count_today_ratings() -> dict:
-    from datetime import date
     conn = get_connection()
     with conn.cursor() as cur:
         cur.execute(
@@ -200,12 +340,10 @@ def _count_today_ratings() -> dict:
 
 
 def _get_last_refresh_time() -> datetime | None:
-    """Retrieves the timestamp of the last successful job scraping."""
+    """Timestamp dell'ultimo scraping andato a buon fine."""
     conn = get_connection()
     with conn.cursor() as cur:
-        cur.execute(
-            "SELECT MAX(scraped_at) FROM jobs"
-        )
+        cur.execute("SELECT MAX(scraped_at) FROM jobs")
         row = cur.fetchone()
     conn.close()
     if row and row[0]:
@@ -213,150 +351,194 @@ def _get_last_refresh_time() -> datetime | None:
     return None
 
 
-def _execute_refresh_attempt(profile_id: int, profile_text: str, onboarding_answers: dict) -> tuple[int | None, str]:
-    """
-    Execute the refresh pipeline and return (new_count, error_msg).
-    error_msg is empty string on success, error description on failure.
-    """
-    try:
-        new_count = _refresh_jobs(profile_id, profile_text, onboarding_answers)
-        return new_count, ""
-    except Exception as e:
-        return None, f"❌ Errore durante l'aggiornamento: {str(e)}"
+# ─── refresh ─────────────────────────────────────────────────────────────────
 
+def _refresh_jobs(profile_id: int, profile_text: str, onboarding_answers: dict, cfg: dict, status) -> int:
+    """
+    Scraping + embedding + tagging, con avanzamento scritto nel box `status`.
+    L'enrichment LLM NON blocca: parte in background (vedi _start_background_enrichment).
+    """
+    scraping = cfg.get("scraping", {})
+    sources = scraping.get("sources", ["linkedin", "indeed", "glassdoor"])
 
-def _refresh_jobs(profile_id: int, profile_text: str, onboarding_answers: dict) -> int:
-    """
-    Triggers the ingestion pipeline:
-    1. Generate queries from profile
-    2. Scrape job listings
-    3. Embed and store
-    4. Heuristic-tag every job lacking tags (no LLM)
-    5. LLM-enrich the current top-ranked pool (manual trigger only)
-    """
-    import yaml
-    
-    cfg_path = Path(__file__).parent.parent.parent / "config" / "settings.yaml"
-    with open(cfg_path) as f:
-        cfg = yaml.safe_load(f)
-    
-    sources = cfg.get("scraping", {}).get("sources", ["linkedin", "indeed", "glassdoor"])
-    results_per_query = cfg.get("scraping", {}).get("results_per_query", 50)
-    hours_old = cfg.get("scraping", {}).get("hours_old", 48)
-    
-    # Generate queries from profile + onboarding answers
+    status.write("Genero le query di ricerca dal tuo profilo…")
     queries = generate_queries(profile_text, onboarding_answers)
-    
-    # Scrape and store
+
     new_count = scrape_and_store(
         queries,
-        results_per_query=results_per_query,
-        hours_old=hours_old,
-        sites=sources
+        results_per_query=scraping.get("results_per_query", 50),
+        hours_old=scraping.get("hours_old", 48),
+        sites=sources,
+        progress_cb=status.write,
     )
 
-    # ── enrichment (pre-computed and stored, never at render time) ───────────
     enrichment_cfg = cfg.get("enrichment", {})
     if enrichment_cfg.get("heuristic_enabled", True):
-        profile_skills = _load_profile_skills(onboarding_answers)
-        tag_unprocessed_jobs(profile_skills)
+        status.write("Analizzo le offerte (tag di seniority, skill, area)…")
+        tag_unprocessed_jobs(_load_profile_skills(onboarding_answers))
     if enrichment_cfg.get("llm_enabled", True):
-        enrich_top_pool(profile_id, enrichment_cfg.get("max_llm_jobs", 40))
+        _start_background_enrichment(profile_id, enrichment_cfg.get("max_llm_jobs", 40))
+        status.write("I punti chiave verranno preparati in background.")
 
     return new_count
 
 
 def _handle_refresh_button(profile_id: int, profile_text: str, onboarding_answers: dict, cfg: dict) -> None:
-    """
-    Handle the refresh button logic: check interval, show spinner, display result.
-    """
+    """Controlla il limite di frequenza, poi esegue il refresh mostrando l'avanzamento."""
     last_refresh = _get_last_refresh_time()
     min_interval = cfg.get("scraping", {}).get("min_refresh_interval_hours", 6)
-    
+
     if last_refresh:
-        # Handle timezone-aware datetimes
-        from datetime import timezone
         now = datetime.now(timezone.utc) if last_refresh.tzinfo else datetime.now()
         last_refresh_naive = last_refresh.replace(tzinfo=None) if last_refresh.tzinfo else last_refresh
         time_since = now - last_refresh_naive
-        
         if time_since < timedelta(hours=min_interval):
+            remaining = timedelta(hours=min_interval) - time_since
+            minutes = int(remaining.total_seconds() // 60)
             st.warning(
-                f"⚠️ Ultimo aggiornamento: {time_since.seconds // 3600}h fa. "
-                f"Attendere almeno {min_interval}h prima di fare refresh."
+                f"Hai già aggiornato gli annunci {int(time_since.total_seconds() // 3600)} h fa. "
+                f"Puoi aggiornarli di nuovo tra circa {minutes // 60} h {minutes % 60} min."
             )
             return
-    
-    with st.spinner("🔄 Aggiornamento job in corso..."):
-        new_count, error_msg = _execute_refresh_attempt(profile_id, profile_text, onboarding_answers)
-    
-    if error_msg:
-        st.error(error_msg)
-    elif new_count and new_count > 0:
-        st.success(f"✅ {new_count} nuovi job aggiunti")
-        # Reset digest per mostrare i nuovi job
-        for key in ["digest_ids", "digest_index", "digest_session_id"]:
+
+    with st.status("Cerco nuovi annunci…", expanded=True) as status:
+        try:
+            new_count = _refresh_jobs(profile_id, profile_text, onboarding_answers, cfg, status)
+        except Exception as exc:
+            logger.error("Refresh failed", exc_info=True)
+            status.update(label="Aggiornamento non riuscito", state="error")
+            st.error(
+                f"Non sono riuscito ad aggiornare gli annunci: {exc}. "
+                "Controlla che Docker (database) e Ollama siano attivi, poi riprova."
+            )
+            return
+        status.update(label="Aggiornamento completato", state="complete")
+
+    if new_count and new_count > 0:
+        st.success(f"{new_count} nuovi annunci aggiunti al digest.")
+        for key in ["digest_ids", "digest_index", "digest_session_id", "prefetch_buffer", "last_action"]:
             st.session_state.pop(key, None)
     else:
-        st.info("ℹ️ Nessun nuovo annuncio trovato")
+        st.info("Nessun nuovo annuncio trovato con le ricerche di oggi.")
 
 
-def _ensure_jobs_enriched(jobs: list[dict]) -> list[dict]:
+def _maybe_enrich_fallback(job: dict) -> dict:
     """
-    On-demand enrichment fallback for jobs shown outside the pre-enriched
-    pool (exploration). Enriches one job at a time, right before rendering,
-    and merges the stored result back into the job dicts.
+    Se la card non ha ancora i punti chiave, li calcola ora (una volta sola).
+    Non blocca se l'enrichment è già in corso in background.
     """
-    missing = [j for j in jobs if not j.get("enriched_at")]
-    if not missing:
-        return jobs
-    missing_ids = [j["id"] for j in missing]
-    with st.spinner("Analizzo la descrizione..."):
-        results = enrich_jobs(missing_ids)
-    for j in jobs:
-        if j["id"] in results:
-            data = results[j["id"]]
-            j["enriched_keypoints"] = data["key_points"]
-            j["enriched_sentences"] = data["important_sentences"]
-            j["enriched_at"] = True
-    return jobs
+    if job.get("enriched_at") or _ENRICH_STATE["running"]:
+        return job
+    with st.spinner("Preparo i punti chiave di questo annuncio (solo la prima volta)…"):
+        results = enrich_jobs([job["id"]])
+    if job["id"] in results:
+        data = results[job["id"]]
+        job["enriched_keypoints"] = data["key_points"]
+        job["enriched_sentences"] = data["important_sentences"]
+        job["enriched_at"] = True
+    return job
+
+
+# ─── azioni: annulla / rimanda / salva ───────────────────────────────────────
+
+def _handle_pending_actions(profile_id: int, session_id: int) -> None:
+    """Esegue le azioni richieste dai pulsanti (voto, rimanda, salva, annulla)."""
+    if st.session_state.pop("pending_undo", False):
+        last = st.session_state.pop("last_action", None)
+        if last:
+            _restore_feedback(last["job_id"], last["snap"], last["session_id"], last["is_new_rating"])
+            if last["kind"] == "rating":
+                update_profile_embedding(profile_id)
+            st.session_state.digest_index = last["index_before"]
+            st.session_state["flash"] = "Voto annullato: l'annuncio precedente torna da valutare."
+            st.rerun()
+
+    if "pending_rating" in st.session_state:
+        job_id, rating, like_reason, dislike_reason = st.session_state.pop("pending_rating")
+        snap = _snapshot_feedback(job_id)
+        is_new = _save_rating(job_id, rating, session_id, like_reason, dislike_reason)
+        update_profile_embedding(profile_id)
+        st.session_state["last_action"] = {
+            "kind": "rating", "job_id": job_id, "snap": snap,
+            "session_id": session_id, "is_new_rating": is_new,
+            "index_before": st.session_state.digest_index,
+        }
+        st.session_state.digest_index += 1
+        _advance_buffer()
+        st.rerun()
+
+    if "pending_skip" in st.session_state:
+        job_id = st.session_state.pop("pending_skip")
+        snap = _snapshot_feedback(job_id)
+        _save_skip(job_id)
+        st.session_state["last_action"] = {
+            "kind": "skip", "job_id": job_id, "snap": snap,
+            "session_id": session_id, "is_new_rating": False,
+            "index_before": st.session_state.digest_index,
+        }
+        st.session_state.digest_index += 1
+        _advance_buffer()
+        st.rerun()
+
+    if "pending_bookmark" in st.session_state:
+        job_id = st.session_state.pop("pending_bookmark")
+        _save_bookmark(job_id, session_id)
+        st.toast("Salvato nei bookmark 🔖 (lo trovi nella pagina Bookmarked)")
+
+
+def _advance_buffer() -> None:
+    buffer = st.session_state.get("prefetch_buffer")
+    if buffer is not None:
+        buffer.advance(st.session_state.digest_index)
 
 
 # ─── pagina ───────────────────────────────────────────────────────────────────
 
-def run() -> None:
-    st.title("📋 Daily Digest")
+def _render_refresh_header(profile_id, profile_text, onboarding_answers, cfg) -> None:
+    col_title, col_btn = st.columns([4, 2])
+    with col_title:
+        st.title("📋 Daily Digest")
+    with col_btn:
+        st.write("")
+        clicked = st.button("🔄 Cerca nuovi annunci", use_container_width=True, key="refresh_btn",
+                            help="Cerca nuovi annunci in base al tuo profilo (massimo una volta ogni 6 ore).")
+    # Fuori dalla colonna: il box di avanzamento deve avere tutta la larghezza della pagina
+    if clicked:
+        _handle_refresh_button(profile_id, profile_text, onboarding_answers, cfg)
+    if _ENRICH_STATE["running"]:
+        _enrich_status()
 
+
+def _render_empty_state(message: str) -> None:
+    st.info(message)
+    st.markdown(
+        "Premi **🔄 Cerca nuovi annunci** in alto per cercarne di nuovi. "
+        "I job che hai già valutato, salvato o rimandato di recente non ricompaiono."
+    )
+
+
+def run() -> None:
     profile = _get_profile()
     if not profile:
+        st.title("📋 Daily Digest")
         st.warning("Nessun profilo trovato. Completa prima l'onboarding.")
         return
 
     profile_id, model_phase, profile_text, onboarding_answers = profile
-    
-    # ── Gestione pulsante "Aggiorna job" ───────────────────────────────────────
-    import yaml
-    
-    cfg_path = Path(__file__).parent.parent.parent / "config" / "settings.yaml"
-    with open(cfg_path) as f:
-        cfg = yaml.safe_load(f)
-    
-    if st.session_state.get("trigger_refresh"):
-        st.session_state.pop("trigger_refresh", None)
-        _handle_refresh_button(profile_id, profile_text, onboarding_answers, cfg)
+    cfg = load_settings()
+
+    _render_refresh_header(profile_id, profile_text, onboarding_answers, cfg)
 
     # Inizializza il digest per questa sessione
     if "digest_ids" not in st.session_state:
-        # cache skill del profilo per il matching presentazionale
         if "profile_skills" not in st.session_state:
             st.session_state["profile_skills"] = _load_profile_skills(onboarding_answers)
         with st.spinner("Seleziono i job di oggi…"):
             digest_ids = build_digest(profile_id)
-            # pre-calcolo degli score una sola volta (nessuna modifica ranking)
             try:
                 scores = get_scores(profile_id)
-            except Exception as exc:
-                logger.warning("Score computation failed (%s); badge % nascosto", exc)
+            except Exception:
+                logger.warning("Score computation failed; punteggio nascosto", exc_info=True)
                 scores = {}
             st.session_state["digest_scores"] = scores
         st.session_state.digest_ids = digest_ids
@@ -364,87 +546,87 @@ def run() -> None:
         st.session_state.digest_session_id = _get_or_create_session(
             profile_id, model_phase, len(digest_ids)
         )
+        if "prefetch_buffer" not in st.session_state and digest_ids:
+            pcfg = cfg.get("prefetch", {})
+            buffer = PrefetchBuffer(
+                job_ids=digest_ids,
+                buffer_size=pcfg.get("buffer_depth", 2),
+                initial_sync=pcfg.get("initial_sync_count", 2),
+                max_concurrent=pcfg.get("max_concurrent", 1),
+            )
+            buffer.start()
+            st.session_state.prefetch_buffer = buffer
 
     digest_ids: list[int] = st.session_state.digest_ids
-    idx: int = st.session_state.digest_index
     session_id: int = st.session_state.digest_session_id
 
-    # ── gestione azioni pendenti (rating / skip / bookmark) ───────────────────
-    if "pending_rating" in st.session_state:
-        job_id, rating = st.session_state.pop("pending_rating")
-        _save_rating(job_id, rating, session_id)
-        update_profile_embedding(profile_id)
-        st.session_state.digest_index += 1
-        idx = st.session_state.digest_index
-        st.rerun()
+    if flash := st.session_state.pop("flash", None):
+        st.toast(flash)
 
-    if "pending_skip" in st.session_state:
-        job_id = st.session_state.pop("pending_skip")
-        _save_skip(job_id)
-        st.session_state.digest_index += 1
-        idx = st.session_state.digest_index
-        st.rerun()
+    _handle_pending_actions(profile_id, session_id)
 
-    if "pending_bookmark" in st.session_state:
-        job_id = st.session_state.pop("pending_bookmark")
-        _save_bookmark(job_id, session_id)
-        st.toast("Salvato nei bookmark 🔖")
-
+    idx: int = st.session_state.digest_index
     total = len(digest_ids)
     today_ratings = _count_today_ratings()
-    already_rated = sum(today_ratings.values())
 
-    # ── sidebar stats ─────────────────────────────────────────────────────────
+    # ── sidebar: distribuzione voti di oggi ───────────────────────────────────
     with st.sidebar:
         st.caption(f"Modello: **{model_phase.upper()}**")
-        daily_done = idx
-        daily_total = max(total, 1)
-        st.progress(min(daily_done / daily_total, 1.0), text=f"Oggi: {daily_done} / {daily_total} ✓")
         if today_ratings:
             st.divider()
-            st.caption("Distribuzione di oggi")
+            st.caption("Voti dati oggi")
             for r in range(5, 0, -1):
                 cnt = today_ratings.get(r, 0)
                 label = {5: "🔥", 4: "👍", 3: "😶", 2: "🤔", 1: "😑"}.get(r, str(r))
                 st.caption(f"{label} × {cnt}")
 
-    # ── digest completato ──────────────────────────────────────────────────────
-    if idx >= total:
-        st.success("Hai completato il digest di oggi! 🎉")
-        ratings = _count_today_ratings()
-        if ratings:
-            st.subheader("Distribuzione rating di oggi")
-            import pandas as pd
-            df = pd.DataFrame(
-                [{"rating": k, "count": v} for k, v in sorted(ratings.items())]
-            )
-            st.bar_chart(df.set_index("rating"))
-        if st.button("🔄 Ricomincia da capo (nuova sessione)"):
-            for key in ["digest_ids", "digest_index", "digest_session_id"]:
-                st.session_state.pop(key, None)
-            st.rerun()
+    # ── digest vuoto: nessun job da valutare ──────────────────────────────────
+    if total == 0:
+        _render_empty_state("Non ci sono annunci da valutare adesso.")
         return
 
-    # ── progress bar ──────────────────────────────────────────────────────────
-    st.progress(min(daily_done / daily_total, 1.0), text=f"{daily_done} / {daily_total}")
+    # ── digest completato ─────────────────────────────────────────────────────
+    if idx >= total:
+        st.success(f"Hai completato il digest di oggi: {total} annunci valutati o gestiti. 🎉")
+        ratings = _count_today_ratings()
+        if ratings:
+            st.subheader("Voti di oggi")
+            df = pd.DataFrame([{"voto": k, "annunci": v} for k, v in sorted(ratings.items())])
+            st.bar_chart(df.set_index("voto"))
+        st.caption("Per vedere altri annunci, cercane di nuovi con il pulsante in alto.")
+        return
+
+    # ── contatore unico (solo nel main, non più duplicato in sidebar) ────────
+    st.progress(idx / total, text=f"Annuncio {idx + 1} di {total} di questo digest")
+    st.caption(
+        "«Top X%» indica quanto l'annuncio è in alto tra quelli in attesa: "
+        "Top 5% significa tra i migliori 5%."
+    )
+
+    if "last_action" in st.session_state:
+        last = st.session_state["last_action"]
+        col_u, _ = st.columns([2, 5])
+        with col_u:
+            if st.button("↶ Annulla l'ultimo voto", key="undo_btn", use_container_width=True,
+                         help="Riporta l'annuncio precedente nel digest e ripristina il voto precedente."):
+                st.session_state["pending_undo"] = True
+                st.rerun()
 
     # ── card corrente ─────────────────────────────────────────────────────────
     current_id = digest_ids[idx]
     jobs = _load_jobs([current_id])
     if not jobs:
-        st.warning("Job non trovato, salto al successivo.")
+        st.warning("Questo annuncio non è più disponibile e viene saltato.")
         st.session_state.digest_index += 1
         st.rerun()
         return
 
-    # arricchisce con match_score (solo presentazione, no scoring logic)
     scores = st.session_state.get("digest_scores", {}) or {}
     _enrich_with_score(jobs, scores)
 
-    # on-demand enrichment fallback (exploration jobs) + presentazione
-    jobs = _ensure_jobs_enriched(jobs)
+    jobs[0] = _maybe_enrich_fallback(jobs[0])
     variant = st.radio(
-        "Presentazione card",
+        "Come vuoi leggere l'annuncio?",
         options=["keypoints", "highlighted"],
         format_func={"keypoints": "Punti chiave", "highlighted": "Testo evidenziato"}.get,
         horizontal=True,

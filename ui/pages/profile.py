@@ -2,6 +2,7 @@
 Pagina Profilo: visualizza il profile_text, le skill come tag,
 e offre il bottone per re-eseguire l'onboarding.
 """
+import html
 import sys
 from pathlib import Path
 
@@ -103,7 +104,7 @@ def run() -> None:
         # Streamlit non ha un componente tag nativo — usiamo badge HTML
         badges = " ".join(
             f'<span style="background:#1e3a5f;color:#e0e8f0;padding:2px 10px;'
-            f'border-radius:12px;margin:2px;font-size:0.85em">{s}</span>'
+            f'border-radius:12px;margin:2px;font-size:0.85em">{html.escape(s)}</span>'
             for s in skills
         )
         st.markdown(badges, unsafe_allow_html=True)
@@ -128,15 +129,23 @@ def run() -> None:
 
     # ── reset onboarding ──────────────────────────────────────────────────────
     st.divider()
-    if st.button("🔄 Aggiorna profilo (nuovo onboarding)", type="secondary"):
+    st.subheader("Rifare l'onboarding")
+    st.markdown(
+        "Questo cancella il profilo attuale (risposte, sintesi e vettore). "
+        "Le valutazioni già date restano nello storico, ma il ranking ripartirà dal nuovo profilo. "
+        "**Non si può annullare.**"
+    )
+    confirmed = st.checkbox("Ho capito, voglio cancellare il profilo attuale", key="reset_profile_confirm")
+    if st.button("🔄 Cancella profilo e rifai l'onboarding", type="secondary", disabled=not confirmed):
         conn = get_connection()
         with conn.cursor() as cur:
             cur.execute("DELETE FROM user_profile")
         conn.commit()
         conn.close()
         # Pulisce il digest in sessione per forzare ricalcolo
-        for key in ["digest_ids", "digest_index", "digest_session_id"]:
+        for key in ["digest_ids", "digest_index", "digest_session_id", "prefetch_buffer", "last_action"]:
             st.session_state.pop(key, None)
+        st.session_state.pop("reset_profile_confirm", None)
         st.rerun()
 
 

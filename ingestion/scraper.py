@@ -2,12 +2,19 @@
 Scraper: chiama python-jobspy con una lista di query e salva i nuovi job in PostgreSQL.
 I job duplicati (stessa external_id) vengono ignorati silenziosamente.
 Dopo l'insert, calcola gli embedding per i nuovi record senza embedding.
+
+Supporta dry_run (nessuna scrittura DB) e salvataggio raw DataFrame in data/raw/.
 """
+import json
 import logging
+import time
 from datetime import date as date_type
+from pathlib import Path
 
 import pandas as pd
+import yaml
 from jobspy import scrape_jobs
+from jobspy.util import extract_salary
 
 from db.connection import get_connection
 from db.logging_config import get_scraper_logger
@@ -15,49 +22,127 @@ from ingestion.embedder import embed_texts
 
 logger = get_scraper_logger()
 
+_RAW_DIR = Path("data") / "raw"
+
+
+def _load_scraping_config() -> dict:
+    with open("config/settings.yaml", encoding="utf-8") as f:
+        return yaml.safe_load(f).get("scraping", {})
+
+
+def _log_sample_rows(df: pd.DataFrame, query: str) -> None:
+    sample_n = min(5, len(df))
+    per_source = df["site"].value_counts().to_dict() if "site" in df.columns else {}
+    logger.info(
+        "Query '%s': %d total | per-source: %s | columns: %s",
+        query, len(df), json.dumps(per_source), list(df.columns),
+    )
+    for idx in range(sample_n):
+        row_dict = df.iloc[idx].to_dict()
+        row_clean = {}
+        for k, v in row_dict.items():
+            if pd.isna(v):
+                row_clean[k] = None
+            elif hasattr(v, "isoformat"):
+                row_clean[k] = v.isoformat()
+            elif isinstance(v, pd.Timestamp):
+                row_clean[k] = v.isoformat()
+            else:
+                try:
+                    json.dumps(v)
+                    row_clean[k] = v
+                except (TypeError, ValueError):
+                    row_clean[k] = str(v)
+        logger.info("Sample row %d: %s", idx + 1, json.dumps(row_clean, ensure_ascii=False, default=str))
+
+
+def _save_dataframe(df: pd.DataFrame, query_index: int, query: str) -> None:
+    _RAW_DIR.mkdir(parents=True, exist_ok=True)
+    ts = time.strftime("%Y%m%d_%H%M%S")
+    safe_query = "".join(c if c.isalnum() or c in " _-" else "_" for c in query)[:40]
+    path = _RAW_DIR / f"{ts}__q{query_index}__{safe_query}.parquet"
+    df.to_parquet(path, index=False)
+    logger.info("Saved raw DataFrame to %s", path)
+
 
 def scrape_and_store(
     queries: list[str],
     results_per_query: int = 50,
     hours_old: int = 48,
     sites: list[str] | None = None,
+    progress_cb=None,
 ) -> int:
     """
     Scrapa le query fornite e salva i nuovi annunci nel DB.
-    Restituisce il numero di nuovi job inseriti.
+    Restituisce il numero di nuovi job inseriti (0 in dry_run).
+    progress_cb(message: str) è opzionale e serve solo a mostrare l'avanzamento in UI.
     """
     if sites is None:
         sites = ["linkedin", "indeed", "glassdoor"]
 
-    logger.info("Starting scrape_and_store: %d queries, sites=%s", len(queries), sites)
-    conn = get_connection()
+    def _progress(msg: str) -> None:
+        if progress_cb:
+            progress_cb(msg)
+
+    config = _load_scraping_config()
+    dry_run = config.get("dry_run", False)
+    save_raw = config.get("save_raw_dataframes", True)
+
+    logger.info(
+        "Starting scrape_and_store: %d queries, sites=%s, dry_run=%s, save_raw=%s",
+        len(queries), sites, dry_run, save_raw,
+    )
+
     total_new = 0
+    conn = None
 
     for i, query in enumerate(queries, 1):
         logger.info("Scraping query %d/%d: '%s'", i, len(queries), query)
+        _progress(f"Cerco annunci per «{query}» ({i}/{len(queries)})")
         try:
             df = scrape_jobs(
                 site_name=sites,
                 search_term=query,
                 results_wanted=results_per_query,
                 hours_old=hours_old,
-                country_indeed="Italy",
+                country_indeed="italy",
+                location="Italy",
+                linkedin_fetch_description=True,
             )
             logger.info("Scraped %d results for query '%s'", len(df), query)
         except Exception as exc:
             exc_name = type(exc).__name__
-            # Check for rate limiting errors
             if "429" in str(exc) or "rate" in str(exc).lower():
                 logger.warning("Rate limiting detected for query '%s': %s", query, exc_name)
             else:
                 logger.warning("Scraping failed for query '%s': %s", query, exc, exc_info=True)
             continue
 
+        if len(df):
+            _log_sample_rows(df, query)
+
+        if save_raw:
+            _save_dataframe(df, i, query)
+
+        if dry_run:
+            logger.info("Dry-run: skipping DB insert for query '%s'", query)
+            continue
+
+        if conn is None:
+            conn = get_connection()
+
+        _enrich_salary(df)
         new = _upsert_jobs(conn, df)
         total_new += new
         logger.info("Inserted %d new jobs from query '%s' (total so far: %d)", new, query, total_new)
 
+    if dry_run:
+        logger.info("Dry-run completed: no jobs inserted (raw data saved in data/raw/)")
+        return 0
+
     logger.info("Starting embedding calculation for new jobs")
+    assert conn is not None
+    _progress("Calcolo gli embedding dei nuovi annunci…")
     _embed_new_jobs(conn)
     conn.close()
     logger.info("scrape_and_store completed: %d total new jobs inserted", total_new)
@@ -65,6 +150,28 @@ def scrape_and_store(
 
 
 # ─── helpers ─────────────────────────────────────────────────────────────────
+
+
+def _enrich_salary(df: pd.DataFrame) -> None:
+    """Per i job con salary ancora NULL, prova a estrarre il compenso
+    dalla description via regex (jobspy.util.extract_salary)."""
+    enriched = 0
+    for idx, row in df.iterrows():
+        if pd.isna(row.get("min_amount")) and row.get("description"):
+            try:
+                interval, lo, hi, curr = extract_salary(row["description"])
+                if lo is not None or hi is not None:
+                    df.at[idx, "interval"] = interval
+                    df.at[idx, "min_amount"] = lo
+                    df.at[idx, "max_amount"] = hi
+                    df.at[idx, "currency"] = curr or None
+                    df.at[idx, "salary_source"] = "description"
+                    enriched += 1
+            except Exception:
+                pass
+    if enriched:
+        logger.info("Salary extracted from description for %d jobs", enriched)
+
 
 def _upsert_jobs(conn, df: pd.DataFrame) -> int:
     """Inserisce i job, salta i duplicati. Restituisce il numero di righe inserite."""
@@ -100,19 +207,32 @@ def _upsert_jobs(conn, df: pd.DataFrame) -> int:
             if nat_found:
                 nat_converted += 1
 
+            metadata = {
+                k: v
+                for k, v in {
+                    "company_industry": _truncate(row.get("company_industry"), 255),
+                    "job_level": _truncate(row.get("job_level"), 50),
+                    "job_function": _truncate(row.get("job_function"), 100),
+                    "emails": _truncate(row.get("emails"), 500),
+                    "salary_source": _truncate(row.get("salary_source"), 30),
+                    "interval": _truncate(row.get("interval"), 20),
+                }.items()
+                if v
+            } or None
+
             cur.execute(
                 """
                 INSERT INTO jobs (
                     source, external_id, title, company, location, is_remote,
                     job_type, salary_min, salary_max, salary_currency,
-                    description, url, date_posted
-                ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    description, url, date_posted, metadata
+                ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (external_id) DO NOTHING
                 """,
                 (
                     source, external_id, title, company, location, is_remote,
                     job_type, salary_min, salary_max, salary_currency,
-                    description, url, posted,
+                    description, url, posted, json.dumps(metadata) if metadata else None,
                 ),
             )
             if cur.rowcount > 0:
@@ -129,40 +249,45 @@ def _upsert_jobs(conn, df: pd.DataFrame) -> int:
 
 
 def _embed_new_jobs(conn, batch_size: int = 200) -> None:
-    """Calcola e salva gli embedding per i job senza embedding."""
-    with conn.cursor() as cur:
-        cur.execute(
-            "SELECT id, title, company, description FROM jobs WHERE embedding IS NULL LIMIT %s",
-            (batch_size,),
-        )
-        rows = cur.fetchall()
-
-    if not rows:
-        logger.debug("No jobs without embeddings found")
-        return
-
-    logger.info("Computing embeddings for %d jobs", len(rows))
-    ids = [r[0] for r in rows]
-    texts = [
-        f"passage: {r[1] or ''} {r[2] or ''} {(r[3] or '')[:512]}"
-        for r in rows
-    ]
-    
-    try:
-        embeddings = embed_texts(texts)
-        logger.debug("Embeddings computed successfully")
-    except Exception as exc:
-        logger.error("Failed to compute embeddings", exc_info=True)
-        raise
-
-    with conn.cursor() as cur:
-        for job_id, emb in zip(ids, embeddings):
+    """
+    Calcola e salva gli embedding per TUTTI i job senza embedding, a batch.
+    (Prima si fermava al primo batch di 200: i job in eccesso non venivano mai mostrati.)
+    """
+    total = 0
+    while True:
+        with conn.cursor() as cur:
             cur.execute(
-                "UPDATE jobs SET embedding = %s WHERE id = %s",
-                (emb.tolist(), job_id),
+                "SELECT id, title, company, description FROM jobs WHERE embedding IS NULL LIMIT %s",
+                (batch_size,),
             )
-    conn.commit()
-    logger.info("Saved embeddings for %d jobs", len(ids))
+            rows = cur.fetchall()
+
+        if not rows:
+            break
+
+        logger.info("Computing embeddings for %d jobs", len(rows))
+        ids = [r[0] for r in rows]
+        texts = [
+            f"passage: {r[1] or ''} {r[2] or ''} {(r[3] or '')[:512]}"
+            for r in rows
+        ]
+
+        try:
+            embeddings = embed_texts(texts)
+        except Exception:
+            logger.error("Failed to compute embeddings", exc_info=True)
+            raise
+
+        with conn.cursor() as cur:
+            for job_id, emb in zip(ids, embeddings):
+                cur.execute(
+                    "UPDATE jobs SET embedding = %s WHERE id = %s",
+                    (emb.tolist(), job_id),
+                )
+        conn.commit()
+        total += len(ids)
+
+    logger.info("Saved embeddings for %d jobs", total)
 
 
 # ─── type helpers ─────────────────────────────────────────────────────────────

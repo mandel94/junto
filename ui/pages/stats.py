@@ -13,6 +13,7 @@ _ROOT = Path(__file__).parent.parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
+from app_config import load_settings
 from db.connection import get_connection
 from ranking.trainer import maybe_retrain
 
@@ -84,41 +85,41 @@ def run() -> None:
     sessions_df = _load_session_df()
     feedback_count = _get_feedback_count()
     profile_id = _get_profile_id()
+    min_feedback_to_train = int(load_settings().get("lgbm", {}).get("min_feedback_to_train", 30))
+
+    # ── Retrain Model: nel pannello principale (anche senza dati ancora) ──────
+    st.subheader("🤖 Modello di ranking")
+    st.markdown(
+        f"Oggi il ranking usa **Rocchio**. Con almeno **{min_feedback_to_train} valutazioni** "
+        "puoi addestrare **LightGBM**: si attiva solo se il test di qualità è migliore di quello attuale."
+    )
+    if feedback_count < min_feedback_to_train:
+        st.button(
+            f"🔒 Addestra LightGBM ({feedback_count}/{min_feedback_to_train} valutazioni)",
+            disabled=True,
+            help=f"Servono almeno {min_feedback_to_train} valutazioni.",
+        )
+    elif st.button(
+        f"🚀 Addestra LightGBM ({feedback_count} valutazioni)",
+        key="retrain_model_btn",
+    ):
+        if profile_id:
+            with st.spinner("Addestramento LightGBM in corso…"):
+                try:
+                    improved = maybe_retrain(profile_id, min_feedback=min_feedback_to_train)
+                    if improved:
+                        st.success("Nuovo modello LightGBM salvato: il ranking ora usa LightGBM.")
+                    else:
+                        st.info("Il nuovo modello non è migliore di quello attuale: resta attivo Rocchio.")
+                except Exception as e:
+                    st.error(f"Errore durante l'addestramento: {str(e)}")
+        else:
+            st.error("Profilo non trovato.")
+    st.divider()
 
     if df.empty:
-        st.info("Nessun dato ancora. Valuta qualche job nel Daily Digest prima.")
+        st.info("Nessun dato ancora. Valuta qualche annuncio nel Daily Digest per vedere le statistiche.")
         return
-
-    # ── Retrain Model Button (sidebar) ─────────────────────────────────────────
-    with st.sidebar:
-        st.divider()
-        st.subheader("🤖 Modello")
-        min_feedback_to_train = 30
-        
-        if feedback_count < min_feedback_to_train:
-            st.button(
-                f"🔒 Retrain Modello ({feedback_count}/{min_feedback_to_train})",
-                disabled=True,
-                help=f"Necessari almeno {min_feedback_to_train} feedback per addestrare LightGBM."
-            )
-        else:
-            if st.button(
-                f"🚀 Retrain Modello ({feedback_count}/{min_feedback_to_train})",
-                use_container_width=True,
-                key="retrain_model_btn"
-            ):
-                if profile_id:
-                    with st.spinner("🔄 Addestramento LightGBM in corso..."):
-                        try:
-                            improved = maybe_retrain(profile_id, min_feedback=min_feedback_to_train)
-                            if improved:
-                                st.success("✅ Nuovo modello LightGBM salvato! Fase cambiata in LGBM.")
-                            else:
-                                st.info("ℹ️ Modello LightGBM non migliorato. Rocchio rimane attivo.")
-                        except Exception as e:
-                            st.error(f"❌ Errore durante il retrain: {str(e)}")
-                else:
-                    st.error("Profilo non trovato.")
 
     RATING_EMOJI = {1: "😑 1", 2: "🤔 2", 3: "😶 3", 4: "👍 4", 5: "🔥 5"}
 
@@ -201,8 +202,8 @@ def run() -> None:
     with col_l:
         st.subheader("Remoto vs Presenza")
         remote_df = df.copy()
-        remote_df["modalità"] = remote_df["is_remote"].map(
-            {True: "Remoto", False: "In presenza", None: "N/D"}
+        remote_df["modalità"] = remote_df["is_remote"].apply(
+            lambda v: "N/D" if pd.isna(v) else ("Remoto" if v else "In presenza")
         )
         remote_counts = remote_df["modalità"].value_counts().reset_index()
         remote_counts.columns = ["modalità", "count"]

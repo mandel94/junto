@@ -9,20 +9,38 @@ one-at-a-time on-demand enrichment from the UI.
 """
 import json
 import logging
+import re
 from pathlib import Path
 
-import ollama
 import yaml
 
 from db.connection import get_connection
+from ollama_client import get_ollama_client
 
 logger = logging.getLogger(__name__)
+
+_JSON_ESCAPE_RE = re.compile(r'\\(?!["\\/bfnrtu])')
 
 
 def _load_config() -> dict:
     cfg_path = Path(__file__).parent.parent / "config" / "settings.yaml"
     with open(cfg_path, encoding="utf-8") as f:
         return yaml.safe_load(f)
+
+
+def _sanitize_json_escapes(text: str) -> str:
+    """Escape backslashes that are not part of a valid JSON escape sequence."""
+    return _JSON_ESCAPE_RE.sub(r"\\\\", text)
+
+
+def _parse_json(raw: str) -> dict:
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as exc:
+        if "Invalid \\escape" not in exc.msg:
+            raise
+        logger.debug("retrying JSON parse with sanitized escapes")
+        return json.loads(_sanitize_json_escapes(raw))
 
 
 def _llm_extract(title: str, company: str, description: str) -> dict | None:
@@ -32,7 +50,6 @@ def _llm_extract(title: str, company: str, description: str) -> dict | None:
     """
     cfg = _load_config()
     model = cfg.get("ollama", {}).get("model", "qwen2.5")
-    base_url = cfg.get("ollama", {}).get("base_url", "http://localhost:11434")
     kp_count = cfg.get("enrichment", {}).get("key_points_count", 6)
     s_count = cfg.get("enrichment", {}).get("sentences_count", 5)
 
@@ -53,7 +70,7 @@ def _llm_extract(title: str, company: str, description: str) -> dict | None:
     )
 
     try:
-        client = ollama.Client(host=base_url)
+        client = get_ollama_client()
         response = client.chat(model=model, messages=[{"role": "user", "content": prompt}])
         content = response["message"]["content"].strip()
         start = content.find("{")
@@ -61,7 +78,7 @@ def _llm_extract(title: str, company: str, description: str) -> dict | None:
         if start == -1 or end <= start:
             logger.warning("LLM enrichment returned no JSON block")
             return None
-        data = json.loads(content[start:end])
+        data = _parse_json(content[start:end])
         key_points = [str(k).strip() for k in data.get("key_points", []) if k and str(k).strip()]
         sentences = [str(s).strip() for s in data.get("important_sentences", []) if s and str(s).strip()]
         if not key_points and not sentences:
@@ -108,11 +125,12 @@ def _store(conn, job_id: int, data: dict) -> None:
     conn.commit()
 
 
-def enrich_jobs(job_ids: list[int]) -> dict[int, dict]:
+def enrich_jobs(job_ids: list[int], progress_cb=None) -> dict[int, dict]:
     """
     Enrich the given jobs one at a time, skipping those already enriched.
     Returns {job_id: data} for every successful extraction. Failures are
     skipped silently (the card falls back to the raw description).
+    progress_cb(done: int, total: int) è opzionale, per la barra di avanzamento in UI.
     """
     cfg = _load_config()
     if not cfg.get("enrichment", {}).get("llm_enabled", True):
@@ -124,7 +142,9 @@ def enrich_jobs(job_ids: list[int]) -> dict[int, dict]:
     results: dict[int, dict] = {}
     conn = get_connection()
     try:
-        for job in pending:
+        for done, job in enumerate(pending, 1):
+            if progress_cb:
+                progress_cb(done - 1, len(pending))
             if not (job["description"] or "").strip():
                 continue
             data = _llm_extract(job["title"], job["company"], job["description"])
@@ -132,12 +152,14 @@ def enrich_jobs(job_ids: list[int]) -> dict[int, dict]:
                 _store(conn, job["id"], data)
                 results[job["id"]] = data
                 logger.info("Enriched job %d", job["id"])
+        if progress_cb:
+            progress_cb(len(pending), len(pending))
     finally:
         conn.close()
     return results
 
 
-def enrich_top_pool(profile_id: int, max_jobs: int) -> int:
+def enrich_top_pool(profile_id: int, max_jobs: int, progress_cb=None) -> int:
     """
     Enrich the top-ranked candidate pool (jobs that could realistically
     reach the user soon). Only jobs still lacking enrichment are processed.
@@ -154,6 +176,6 @@ def enrich_top_pool(profile_id: int, max_jobs: int) -> int:
     ranked = sorted(scores.items(), key=lambda x: x[1], reverse=True)
     candidate_ids = [job_id for job_id, _ in ranked[:max_jobs]]
     logger.info("Enriching top pool: %d candidates (max %d)", len(candidate_ids), max_jobs)
-    results = enrich_jobs(candidate_ids)
+    results = enrich_jobs(candidate_ids, progress_cb=progress_cb)
     logger.info("Enriched %d jobs in the top pool", len(results))
     return len(results)

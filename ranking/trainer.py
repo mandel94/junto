@@ -14,6 +14,7 @@ from sklearn.metrics import ndcg_score
 from sklearn.model_selection import train_test_split
 
 from db.connection import get_connection
+from ranking.features import SOURCE_MAP, seniority_match
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +29,6 @@ FEATURE_COLS = [
 ]
 
 RATING_TO_TARGET = {1: -1.0, 2: -0.5, 3: 0.0, 4: 0.5, 5: 1.0}
-SOURCE_MAP = {"linkedin": 0, "indeed": 1, "glassdoor": 2, "google": 3}
 
 
 def maybe_retrain(profile_id: int, min_feedback: int = 30) -> bool:
@@ -57,7 +57,7 @@ def maybe_retrain(profile_id: int, min_feedback: int = 30) -> bool:
             if not row:
                 logger.warning("Profile not found (id=%d).", profile_id)
                 return False
-            profile_embedding = np.array(row[0], dtype=float)
+            profile_embedding = np.array(row[0].to_list(), dtype=float)
             profile_data = row[1] if isinstance(row[1], dict) else {}
 
         logger.debug("Building feature matrix from feedback")
@@ -132,12 +132,14 @@ def _build_features(
     today = date_type.today()
     sal_min_pref = float(profile_data.get("salary_min") or 0)
     sal_max_pref = float(profile_data.get("salary_max") or 999_999)
+    profile_target = profile_data.get("seniority_target")
 
     with conn.cursor() as cur:
         cur.execute(
             """
             SELECT f.job_id, f.rating, j.embedding, j.is_remote,
-                   j.salary_min, j.salary_max, j.date_posted, j.source
+                   j.salary_min, j.salary_max, j.date_posted, j.source,
+                   j.title, j.heuristic_tags
             FROM feedback f
             JOIN jobs j ON j.id = f.job_id
             WHERE f.rating IS NOT NULL AND j.embedding IS NOT NULL
@@ -145,12 +147,20 @@ def _build_features(
         )
         rows = cur.fetchall()
 
+    if not rows:
+        return pd.DataFrame(columns=FEATURE_COLS), np.array([])
+
+    # title_sim come in scorer.py: embedding del titolo (stesso prefisso "query: ")
+    from ingestion.embedder import embed_texts
+    title_embs = embed_texts([f"query: {r[8] or ''}" for r in rows])
+
     features, targets = [], []
-    for row in rows:
-        job_id, rating, emb, is_remote, sal_min, sal_max, date_posted, source = row
-        emb_vec = np.array(emb, dtype=float)
+    for i, row in enumerate(rows):
+        job_id, rating, emb, is_remote, sal_min, sal_max, date_posted, source, _title, tags = row
+        emb_vec = np.array(emb.to_list(), dtype=float)
 
         sim_score = _cosine(profile_embedding, emb_vec)
+        title_sim = _cosine(profile_embedding, title_embs[i])
 
         if sal_min is not None and sal_max is not None:
             salary_match = 1 if (float(sal_min) <= sal_max_pref and float(sal_max) >= sal_min_pref) else 0
@@ -159,9 +169,9 @@ def _build_features(
 
         days = (today - date_posted).days if date_posted else 30
         source_id = SOURCE_MAP.get(str(source), -1)
+        seniority = seniority_match(tags, profile_target)
 
-        # title_sim non è precomputed qui: usiamo sim_score come proxy
-        features.append([sim_score, sim_score, int(bool(is_remote)), salary_match, 0, days, source_id])
+        features.append([sim_score, title_sim, int(bool(is_remote)), salary_match, seniority, days, source_id])
         targets.append(RATING_TO_TARGET.get(int(rating), 0.0))
 
     X = pd.DataFrame(features, columns=FEATURE_COLS)

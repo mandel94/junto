@@ -47,6 +47,19 @@ def _toggle_applied(job_id: int, current: bool) -> None:
     conn.close()
 
 
+def _remove_bookmark(job_id: int) -> None:
+    """Toglie il salvataggio. Se il job non era stato né valutato né rimandato, torna nel digest."""
+    conn = get_connection()
+    with conn.cursor() as cur:
+        cur.execute("UPDATE feedback SET was_bookmarked = FALSE WHERE job_id = %s", (job_id,))
+        cur.execute(
+            "DELETE FROM feedback WHERE job_id = %s AND rating IS NULL AND NOT COALESCE(was_skipped, FALSE)",
+            (job_id,),
+        )
+    conn.commit()
+    conn.close()
+
+
 def run() -> None:
     st.title("🔖 Bookmarked")
 
@@ -55,14 +68,15 @@ def run() -> None:
         st.info("Nessun job salvato. Premi 🔖 Salva durante il Daily Digest.")
         return
 
-    st.caption(f"{len(jobs)} job salvati")
+    st.caption(f"{len(jobs)} job salvati. Segna qui le candidature inviate; "
+               "«Rimuovi dai salvati» lo toglie da questa lista senza valutarlo.")
     st.divider()
 
     for job in jobs:
         job_id = job["id"]
         applied = bool(job.get("was_applied"))
 
-        col_applied, col_label = st.columns([1, 6])
+        col_applied, col_remove = st.columns([3, 2])
         with col_applied:
             if st.checkbox(
                 "Ho fatto domanda",
@@ -76,10 +90,14 @@ def run() -> None:
                 if applied:
                     _toggle_applied(job_id, applied)
                     st.rerun()
+        with col_remove:
+            if st.button("🗑 Rimuovi dai salvati", key=f"unbookmark_{job_id}",
+                         help="Toglie il salvataggio. Non registra alcun voto."):
+                _remove_bookmark(job_id)
+                st.rerun()
 
-        with col_label:
-            if applied:
-                st.success("✅ Candidatura inviata")
+        if applied:
+            st.success("✅ Candidatura inviata")
 
         render_job_card(job, show_rating=False)
         st.divider()

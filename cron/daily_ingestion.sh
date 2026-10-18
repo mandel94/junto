@@ -39,14 +39,14 @@ with open("config/settings.yaml") as f:
     cfg = yaml.safe_load(f)
 
 scraping_cfg = cfg.get("scraping", {})
-sites = scraping_cfg.get("sites", ["linkedin", "indeed", "glassdoor"])
+sites = scraping_cfg.get("sources", ["linkedin", "indeed", "glassdoor"])
 results_per_query = scraping_cfg.get("results_per_query", 50)
 hours_old = scraping_cfg.get("hours_old", 48)
 
 # Carica profilo
 conn = get_connection()
 with conn.cursor() as cur:
-    cur.execute("SELECT profile_text, onboarding_answers FROM user_profile LIMIT 1")
+    cur.execute("SELECT id, profile_text, onboarding_answers FROM user_profile LIMIT 1")
     row = cur.fetchone()
 conn.close()
 
@@ -54,7 +54,7 @@ if not row:
     logger.warning("No profile found. Skipping ingestion.")
     sys.exit(0)
 
-profile_text, answers = row
+profile_id, profile_text, answers = row
 answers = answers if isinstance(answers, dict) else json.loads(answers)
 
 # Genera query
@@ -70,6 +70,15 @@ try:
         sites=sites,
     )
     logger.info("Daily ingestion completed: %d new jobs inserted", new_jobs)
+    # Tagging euristico (seniority, skill, area) dei job nuovi: senza, seniority_match resta -1.
+    from enrichment.heuristic import tag_unprocessed_jobs
+    raw_skills = (answers or {}).get("skills", "")
+    profile_skills = [s.strip() for s in raw_skills.split(",") if s.strip()] if isinstance(raw_skills, str) else list(raw_skills or [])
+    logger.info("Heuristic tagging: %d jobs tagged", tag_unprocessed_jobs(profile_skills))
+    # Enrichment LLM del top pool, come il pulsante "Aggiorna job" in UI.
+    from enrichment.extractor import enrich_top_pool
+    enriched = enrich_top_pool(profile_id, cfg.get("enrichment", {}).get("max_llm_jobs", 40))
+    logger.info("LLM enrichment: %d jobs enriched", enriched)
 except Exception as exc:
     logger.error("Daily ingestion failed", exc_info=True)
     raise

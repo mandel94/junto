@@ -29,12 +29,18 @@ st.set_page_config(
 
 # Design system: inietta i design token una sola volta per run.
 from design_tokens import inject_theme_css
-inject_theme_css()
 
 logger.info("Streamlit app started")
 
-@st.cache_data()
+# Splash "Sto scaldando i motori…": copre import pesanti e caricamento del modello,
+# una sola volta per processo (vedi ui/splash.py).
+from ui.splash import ensure_ready
+ensure_ready()
+
+
 def _has_profile() -> bool:
+    # Niente cache_data: la guardia deve riflettere lo stato reale del DB
+    # (es. subito dopo il completamento dell'onboarding nella stessa sessione).
     try:
         from db.connection import get_connection
         conn = get_connection()
@@ -47,44 +53,34 @@ def _has_profile() -> bool:
         return False
 
 
-# ─── sidebar navigation ───────────────────────────────────────────────────────
+# ─── onboarding guard ─────────────────────────────────────────────────────────
+# Senza profilo l'unica schermata è il wizard; la nav viene attivata solo dopo.
+if not _has_profile():
+    inject_theme_css()
+    from onboarding.wizard import run as run_onboarding
+    run_onboarding()
+    st.stop()
+
+# ─── navigation ───────────────────────────────────────────────────────────────
+# st.navigation disattiva l'auto-discovery della cartella pages/ e dichiara qui
+# l'unica nav dell'app (st.Page), con etichette e ordine controllati.
+from ui.pages import digest, bookmarked, history, profile, stats
+
+nav = st.navigation(
+    [
+        st.Page(digest.run, title="Daily Digest", icon="📋", url_path="digest", default=True),
+        st.Page(bookmarked.run, title="Bookmarked", icon="🔖", url_path="bookmarked"),
+        st.Page(history.run, title="Storico", icon="🕘", url_path="storico"),
+        st.Page(profile.run, title="Profilo", icon="👤", url_path="profilo"),
+        st.Page(stats.run, title="Stats", icon="📊", url_path="stats"),
+    ]
+)
+
+inject_theme_css()
 
 with st.sidebar:
     st.title("🔍 Junto")
     st.caption("Job Search Agent")
-    st.divider()
-    page = st.radio(
-        "Navigazione",
-        ["Daily Digest", "Bookmarked", "Storico", "Profilo", "Stats"],
-        label_visibility="collapsed",
-    )
-    
-    st.divider()
-    
-    # ── Pulsante Refresh Jobs (solo se profilo esiste) ────────────────────────
-    if _has_profile():
-        if st.button("🔄 Aggiorna job", use_container_width=True, key="refresh_jobs_btn"):
-            st.session_state.trigger_refresh = True
 
-
-# ─── routing ──────────────────────────────────────────────────────────────────
-
-if not _has_profile():
-    from onboarding.wizard import run as run_onboarding
-    run_onboarding()
-else:
-    if page == "Daily Digest":
-        from ui.pages.digest import run
-        run()
-    elif page == "Bookmarked":
-        from ui.pages.bookmarked import run
-        run()
-    elif page == "Storico":
-        from ui.pages.history import run
-        run()
-    elif page == "Profilo":
-        from ui.pages.profile import run
-        run()
-    elif page == "Stats":
-        from ui.pages.stats import run
-        run()
+# Il refresh degli annunci sta nella pagina Daily Digest (dove ha effetto).
+nav.run()

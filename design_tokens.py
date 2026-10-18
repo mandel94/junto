@@ -158,6 +158,18 @@ def inject_theme_css() -> None:
     st.markdown(_build_css(), unsafe_allow_html=True)
 
 
+def top_share_variant(top_share_pct: float) -> str:
+    """
+    Colore del badge "Top X%" (X = percentuale di annunci in attesa che stanno sopra).
+    Più piccolo X, migliore il match.
+    """
+    if top_share_pct <= 10:
+        return "primary"
+    if top_share_pct <= 30:
+        return "warning"
+    return "muted"
+
+
 def score_variant(score_pct: float) -> str:
     """
     Mapping percentuale score -> variante colore badge.

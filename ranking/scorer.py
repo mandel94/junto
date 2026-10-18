@@ -10,7 +10,9 @@ import streamlit as st
 import numpy as np
 import pandas as pd
 
+from app_config import load_settings
 from db.connection import get_connection
+from ranking.features import SOURCE_MAP, seniority_match
 
 logger = logging.getLogger(__name__)
 
@@ -24,12 +26,10 @@ FEATURE_COLS = [
     "source_id",
 ]
 
-SOURCE_MAP = {"linkedin": 0, "indeed": 1, "glassdoor": 2, "google": 3}
-
 
 # ─── funzione pubblica ────────────────────────────────────────────────────────
 
-@st.cache_data()
+# @st.cache_data()
 def get_scores(profile_id: int) -> dict[int, float]:
     """
     Restituisce {job_id: score} per tutti i job non ancora valutati.
@@ -47,18 +47,28 @@ def get_scores(profile_id: int) -> dict[int, float]:
             if not row:
                 logger.warning("Profile not found (id=%d)", profile_id)
                 return {}
-            profile_embedding = np.array(row[0], dtype=float)
+            profile_embedding = np.array(row[0].to_list(), dtype=float)
             model_phase = row[1]
             profile_data = row[2] if isinstance(row[2], dict) else {}
             logger.debug("Profile loaded: model_phase=%s", model_phase)
 
-            # job senza feedback e con embedding
+            # job da mostrare: senza feedback, oppure "rimandati" (skip) con cooldown scaduto.
+            # Valutati, salvati o rimandati di recente restano esclusi.
+            cooldown_days = int(load_settings().get("digest", {}).get("skip_cooldown_days", 7))
             cur.execute(
                 """
                 SELECT j.id FROM jobs j
                 LEFT JOIN feedback f ON f.job_id = j.id
-                WHERE f.id IS NULL AND j.embedding IS NOT NULL
+                WHERE j.embedding IS NOT NULL
+                  AND (
+                        f.id IS NULL
+                        OR (f.rating IS NULL
+                            AND NOT COALESCE(f.was_bookmarked, FALSE)
+                            AND COALESCE(f.was_skipped, FALSE)
+                            AND f.rated_at < now() - make_interval(days => %s))
+                  )
                 """,
+                (cooldown_days,),
             )
             job_ids = [r[0] for r in cur.fetchall()]
 
@@ -105,7 +115,7 @@ def _score_rocchio(job_ids: list[int], profile_embedding: np.ndarray) -> dict[in
                 (job_ids,),
             )
             for job_id, emb in cur.fetchall():
-                scores[job_id] = _cosine(profile_embedding, np.array(emb, dtype=float))
+                scores[job_id] = _cosine(profile_embedding, np.array(emb.to_list(), dtype=float))
     finally:
         conn.close()
     logger.debug("Rocchio: computed scores for %d jobs", len(scores))
@@ -128,7 +138,7 @@ def _score_lgbm(
             cur.execute(
                 """
                 SELECT id, embedding, is_remote, salary_min, salary_max,
-                       date_posted, source, title
+                       date_posted, source, title, heuristic_tags
                 FROM jobs WHERE id = ANY(%s) AND embedding IS NOT NULL
                 """,
                 (job_ids,),
@@ -145,8 +155,9 @@ def _score_lgbm(
     today = date_type.today()
     sal_min_pref = float(profile_data.get("salary_min") or 0)
     sal_max_pref = float(profile_data.get("salary_max") or 999_999)
+    profile_target = profile_data.get("seniority_target")
 
-    # calcola title_sim in batch
+    # calcola title_sim in batch (import lazy: sentence-transformers è pesante)
     from ingestion.embedder import embed_texts
     titles = [f"query: {r[7] or ''}" for r in rows]
     logger.debug("Computing title embeddings for %d jobs", len(titles))
@@ -154,8 +165,8 @@ def _score_lgbm(
 
     features, ids = [], []
     for i, row in enumerate(rows):
-        job_id, emb, is_remote, sal_min, sal_max, date_posted, source, _ = row
-        emb_vec = np.array(emb, dtype=float)
+        job_id, emb, is_remote, sal_min, sal_max, date_posted, source, _title, tags = row
+        emb_vec = np.array(emb.to_list(), dtype=float)
 
         sim_score = _cosine(profile_embedding, emb_vec)
         title_sim = _cosine(profile_embedding, title_embs[i])
@@ -168,8 +179,9 @@ def _score_lgbm(
 
         days = (today - date_posted).days if date_posted else 30
         source_id = SOURCE_MAP.get(str(source), -1)
+        seniority = seniority_match(tags, profile_target)
 
-        features.append([sim_score, title_sim, is_remote_feat, salary_match, 0, days, source_id])
+        features.append([sim_score, title_sim, is_remote_feat, salary_match, seniority, days, source_id])
         ids.append(job_id)
 
     X = pd.DataFrame(features, columns=FEATURE_COLS)

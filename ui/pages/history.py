@@ -15,7 +15,11 @@ from db.connection import get_connection
 from ui.components.job_card import render_job_card
 
 
-def _load_history(rating_filter: list[int] | None, source_filter: str) -> list[dict]:
+PAGE_SIZE = 20
+
+
+def _load_history(rating_filter: list[int] | None, source_filter: str, limit: int) -> list[dict]:
+    """Carica al massimo `limit` valutazioni (più recenti prima), con i filtri applicati."""
     conn = get_connection()
     with conn.cursor() as cur:
         conditions = ["f.rating IS NOT NULL"]
@@ -30,6 +34,7 @@ def _load_history(rating_filter: list[int] | None, source_filter: str) -> list[d
             params.append(source_filter.lower())
 
         where = " AND ".join(conditions)
+        params.append(limit)
         cur.execute(
             f"""
             SELECT j.id, j.title, j.company, j.location, j.is_remote, j.job_type,
@@ -40,8 +45,9 @@ def _load_history(rating_filter: list[int] | None, source_filter: str) -> list[d
             JOIN jobs j ON j.id = f.job_id
             WHERE {where}
             ORDER BY f.rated_at DESC
+            LIMIT %s
             """,
-            params or None,
+            params,
         )
         cols = [d[0] for d in cur.description]
         rows = [dict(zip(cols, r)) for r in cur.fetchall()]
@@ -49,16 +55,37 @@ def _load_history(rating_filter: list[int] | None, source_filter: str) -> list[d
     return rows
 
 
+def _count_history(rating_filter: list[int] | None, source_filter: str) -> int:
+    conn = get_connection()
+    with conn.cursor() as cur:
+        conditions = ["f.rating IS NOT NULL"]
+        params: list = []
+        if rating_filter:
+            conditions.append("f.rating = ANY(%s)")
+            params.append(rating_filter)
+        if source_filter and source_filter != "Tutte":
+            conditions.append("j.source = %s")
+            params.append(source_filter.lower())
+        cur.execute(
+            f"SELECT COUNT(*) FROM feedback f JOIN jobs j ON j.id = f.job_id WHERE {' AND '.join(conditions)}",
+            params or None,
+        )
+        total = int(cur.fetchone()[0])
+    conn.close()
+    return total
+
+
 def run() -> None:
     st.title("📚 Storico valutazioni")
 
-    col1, col2, col3 = st.columns(3)
+    col1, col2 = st.columns(2)
     with col1:
         rating_filter = st.multiselect(
-            "Filtra per rating",
+            "Filtra per voto",
             [1, 2, 3, 4, 5],
             default=[],
             format_func=lambda r: {1: "😑 1", 2: "🤔 2", 3: "😶 3", 4: "👍 4", 5: "🔥 5"}[r],
+            placeholder="Tutti i voti",
         )
     with col2:
         source_filter = st.selectbox(
@@ -66,13 +93,22 @@ def run() -> None:
             ["Tutte", "LinkedIn", "Indeed", "Glassdoor", "Google"],
         )
 
-    jobs = _load_history(rating_filter or None, source_filter)
+    # Se cambiano i filtri, si torna alla prima pagina
+    filters_key = (tuple(rating_filter), source_filter)
+    if st.session_state.get("history_filters") != filters_key:
+        st.session_state["history_filters"] = filters_key
+        st.session_state["history_limit"] = PAGE_SIZE
 
-    st.caption(f"{len(jobs)} job trovati")
+    limit = st.session_state.get("history_limit", PAGE_SIZE)
+    total = _count_history(rating_filter or None, source_filter)
+    jobs = _load_history(rating_filter or None, source_filter, limit)
+
+    st.caption(f"Mostro {len(jobs)} di {total} valutazioni")
     st.divider()
 
     if not jobs:
-        st.info("Nessun risultato per i filtri selezionati.")
+        st.info("Nessuna valutazione per i filtri selezionati. "
+                "Valuta qualche annuncio nel Daily Digest per vederlo qui.")
         return
 
     RATING_EMOJI = {1: "😑", 2: "🤔", 3: "😶", 4: "👍", 5: "🔥"}
@@ -92,3 +128,8 @@ def run() -> None:
                     st.caption(str(rated_at))
             render_job_card(job, show_rating=False)
         st.divider()
+
+    if len(jobs) < total:
+        if st.button(f"Mostra altre {min(PAGE_SIZE, total - len(jobs))}", key="history_more"):
+            st.session_state["history_limit"] = limit + PAGE_SIZE
+            st.rerun()

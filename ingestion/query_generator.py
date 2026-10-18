@@ -6,8 +6,9 @@ import json
 import logging
 from pathlib import Path
 
-import ollama
 import yaml
+
+from ollama_client import get_ollama_client
 
 logger = logging.getLogger(__name__)
 
@@ -47,8 +48,7 @@ def generate_queries(profile_text: str, onboarding_answers: dict) -> list[str]:
     )
 
     try:
-        base_url = cfg.get("ollama", {}).get("base_url", "http://localhost:11434")
-        client = ollama.Client(host=base_url)
+        client = get_ollama_client()
         response = client.chat(
             model=model,
             messages=[{"role": "user", "content": prompt}],
