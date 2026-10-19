@@ -13,7 +13,7 @@ import pandas as pd
 from sklearn.metrics import ndcg_score
 from sklearn.model_selection import train_test_split
 
-from db.connection import get_connection
+from db.connection import get_connection, vec_to_list
 from ranking.features import SOURCE_MAP, seniority_match
 
 logger = logging.getLogger(__name__)
@@ -57,7 +57,7 @@ def maybe_retrain(profile_id: int, min_feedback: int = 30) -> bool:
             if not row:
                 logger.warning("Profile not found (id=%d).", profile_id)
                 return False
-            profile_embedding = np.array(row[0].to_list(), dtype=float)
+            profile_embedding = np.array(vec_to_list(row[0]), dtype=float)
             profile_data = row[1] if isinstance(row[1], dict) else {}
 
         logger.debug("Building feature matrix from feedback")
@@ -157,7 +157,7 @@ def _build_features(
     features, targets = [], []
     for i, row in enumerate(rows):
         job_id, rating, emb, is_remote, sal_min, sal_max, date_posted, source, _title, tags = row
-        emb_vec = np.array(emb.to_list(), dtype=float)
+        emb_vec = np.array(vec_to_list(emb), dtype=float)
 
         sim_score = _cosine(profile_embedding, emb_vec)
         title_sim = _cosine(profile_embedding, title_embs[i])

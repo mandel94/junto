@@ -11,7 +11,6 @@ pgvector>=0.2.5
 # --- Streamlit UI ---
 streamlit>=1.37.0
 plotly>=5.22.0
-streamlit-shadcn-ui==0.1.19
 streamlit-extras>=1.6.0
 
 # --- Ranking / ML ---

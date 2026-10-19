@@ -102,11 +102,7 @@ def run() -> None:
         st.subheader("Competenze tecniche")
         skills = [s.strip() for s in skills_raw.split(",") if s.strip()]
         # Streamlit non ha un componente tag nativo — usiamo badge HTML
-        badges = " ".join(
-            f'<span style="background:#1e3a5f;color:#e0e8f0;padding:2px 10px;'
-            f'border-radius:12px;margin:2px;font-size:0.85em">{html.escape(s)}</span>'
-            for s in skills
-        )
+        badges = " ".join(f'<span class="junto-chip">{html.escape(s)}</span>' for s in skills)
         st.markdown(badges, unsafe_allow_html=True)
 
     # ── deal-breaker ───────────────────────────────────────────────────────────

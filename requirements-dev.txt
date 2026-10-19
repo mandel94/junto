@@ -1,0 +1,12 @@
+# --- Documentation ---
+mkdocs>=1.5.3
+mkdocs-material>=9.5.0
+
+# --- Call graph ---
+# ---- Static ----
+pyan3 @ git+https://github.com/Technologicat/pyan.git
+
+# ---- Dynamic (runtime) ----
+
+# --- Test ---
+pytest>=8.0

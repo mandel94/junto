@@ -1,27 +1,27 @@
 """
-Splash screen di avvio.
+Splash screen di avvio: "Sto scaldando i motori…".
 
 Al primo avvio Junto importa librerie pesanti (torch, sentence-transformers, ~20 s)
-e carica in memoria il modello di embedding (dalla cache locale). Senza splash la
-pagina resta vuota per tutto quel tempo. Questo modulo mostra un'animazione
-"Sto scaldando i motori…" e fa il lavoro di warm-up una sola volta per processo.
+e carica in memoria il modello di embedding (dalla cache locale). Lo splash copre
+quell'attesa e fa il warm-up una sola volta per processo.
 
-Nota: lo stato `_READY` è a livello di modulo, quindi sopravvive ai rerun di Streamlit
-e vale per tutte le sessioni. Dopo il primo avvio lo splash non compare più.
+Colori e font arrivano dalle variabili CSS del tema (ui/theme/css.py), quindi lo
+splash cambia con il tema scelto in settings.yaml.
+
+Lo stato `_READY` è a livello di modulo: sopravvive ai rerun di Streamlit e vale
+per tutte le sessioni. Dopo il primo avvio lo splash non compare più.
 """
 import html
 import logging
 
 import streamlit as st
 
-from design_tokens import TOKENS
-
 logger = logging.getLogger(__name__)
 
 _READY = False
 
-# Messaggi mostrati in sequenza durante il caricamento (solo visivi: il warm-up è un
-# blocco unico, quindi non possiamo sapere con precisione a che punto siamo).
+# Messaggi mostrati in sequenza (solo visivi: il warm-up è un blocco unico,
+# quindi non sappiamo con precisione a che punto siamo).
 _STEPS = [
     "Carico le librerie di analisi…",
     "Preparo il motore di ricerca semantico…",
@@ -29,45 +29,51 @@ _STEPS = [
     "Quasi pronto…",
 ]
 
+_STEP_SECONDS = 6
+_CYCLE = len(_STEPS) * _STEP_SECONDS
+
 _SPLASH_CSS = f"""
 <style>
 .junto-splash {{
   position: fixed; inset: 0; z-index: 9999;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  background: {TOKENS["background"]};
-  color: {TOKENS["text"]};
-  font-family: {TOKENS["font-ui"]};
-  text-align: center; padding: {TOKENS["space-4"]};
+  background: var(--background);
+  color: var(--text);
+  font-family: var(--font-body);
+  text-align: center; padding: var(--space-4);
 }}
-.junto-splash .logo {{ font-size: 3rem; margin-bottom: {TOKENS["space-2"]}; }}
-.junto-splash h1 {{ font-size: 1.75rem; font-weight: 700; margin: 0 0 {TOKENS["space-1"]} 0; }}
-.junto-splash .sub {{ color: {TOKENS["text-muted"]}; font-size: 0.95rem; margin-bottom: {TOKENS["space-4"]}; }}
+.junto-splash .logo {{ font-size: 3rem; margin-bottom: var(--space-2); }}
+.junto-splash h1 {{
+  font-family: var(--font-display); font-size: 1.75rem; font-weight: 700;
+  margin: 0 0 var(--space-1) 0; color: var(--text);
+}}
+.junto-splash .sub {{ color: var(--text-muted); font-size: 0.95rem; margin-bottom: var(--space-4); }}
 .junto-splash .ring {{
   width: 84px; height: 84px; border-radius: 50%;
-  border: 6px solid {TOKENS["surface"]};
-  border-top-color: {TOKENS["primary"]};
+  border: 6px solid var(--border);
+  border-top-color: var(--action);
   animation: junto-spin 1.1s linear infinite;
-  margin-bottom: {TOKENS["space-4"]};
+  margin-bottom: var(--space-4);
 }}
 .junto-splash .bar {{
   width: min(320px, 80vw); height: 6px; border-radius: 999px;
-  background: {TOKENS["surface"]}; overflow: hidden; margin-bottom: {TOKENS["space-3"]};
+  background: var(--border); overflow: hidden; margin-bottom: var(--space-3);
 }}
 .junto-splash .bar::after {{
   content: ""; display: block; height: 100%; width: 40%; border-radius: 999px;
-  background: {TOKENS["primary"]};
+  background: var(--action);
   animation: junto-slide 1.6s ease-in-out infinite;
 }}
 .junto-splash .steps {{ position: relative; height: 1.6em; width: min(420px, 90vw); }}
 .junto-splash .step {{
-  position: absolute; inset: 0; opacity: 0; color: {TOKENS["text"]};
-  animation: junto-step {4 * 6}s linear infinite;
+  position: absolute; inset: 0; opacity: 0; color: var(--text);
+  animation: junto-step {_CYCLE}s linear infinite;
 }}
 {"".join(
-    f".junto-splash .step:nth-child({i + 1}) {{ animation-delay: {i * 6}s; }}"
+    f".junto-splash .step:nth-child({i + 1}) {{ animation-delay: {i * _STEP_SECONDS}s; }}"
     for i in range(len(_STEPS))
 )}
-.junto-splash .hint {{ color: {TOKENS["text-muted"]}; font-size: 0.8rem; margin-top: {TOKENS["space-4"]}; }}
+.junto-splash .hint {{ color: var(--text-muted); font-size: 0.8rem; margin-top: var(--space-4); }}
 @keyframes junto-spin {{ to {{ transform: rotate(360deg); }} }}
 @keyframes junto-slide {{ 0% {{ transform: translateX(-100%); }} 100% {{ transform: translateX(260%); }} }}
 @keyframes junto-step {{
@@ -78,7 +84,9 @@ _SPLASH_CSS = f"""
   100% {{ opacity: 0; }}
 }}
 @media (prefers-reduced-motion: reduce) {{
-  .junto-splash .ring, .junto-splash .bar::after, .junto-splash .step {{ animation-duration: 0.01s; animation-iteration-count: 1; }}
+  .junto-splash .ring, .junto-splash .bar::after, .junto-splash .step {{
+    animation-duration: 0.01s; animation-iteration-count: 1;
+  }}
 }}
 </style>
 """
@@ -102,8 +110,7 @@ def _splash_html() -> str:
 
 def _warm_up() -> None:
     """Import pesanti + caricamento del modello di embedding (cache locale)."""
-    # Import dei moduli che portano torch / sentence-transformers / jobspy
-    import ui.pages.digest  # noqa: F401
+    import ui.pages.digest  # noqa: F401  (porta con sé torch, sentence-transformers, jobspy)
     from ingestion.embedder import _get_model
 
     _get_model()
@@ -112,7 +119,7 @@ def _warm_up() -> None:
 def ensure_ready() -> bool:
     """
     Mostra lo splash finché il warm-up non termina. Restituisce True quando l'app è pronta.
-    Dopo il primo avvio riparte subito (nessuno splash).
+    Dal secondo avvio del processo non fa nulla.
     """
     global _READY
     if _READY:

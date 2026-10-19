@@ -23,7 +23,7 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 from app_config import load_settings
-from db.connection import get_connection
+from db.connection import get_connection, vec_to_list
 from db.logging_config import initialize_logging
 from ranking.rocchio import update_profile_embedding
 from ranking.selector import build_digest
@@ -168,7 +168,7 @@ def _snapshot_feedback(job_id: int) -> dict | None:
     snap = dict(zip(cols, row))
     for key in ("like_reason_embedding", "dislike_reason_embedding"):
         if snap[key] is not None:
-            snap[key] = snap[key].to_list()
+            snap[key] = vec_to_list(snap[key])
     return snap
 
 

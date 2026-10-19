@@ -28,7 +28,10 @@ st.set_page_config(
 )
 
 # Design system: inietta i design token una sola volta per run.
-from design_tokens import inject_theme_css
+from ui.theme import inject_theme_css
+
+# Tema (colori, font, forme) iniettato prima di tutto il resto, splash incluso.
+inject_theme_css()
 
 logger.info("Streamlit app started")
 
@@ -56,7 +59,6 @@ def _has_profile() -> bool:
 # ─── onboarding guard ─────────────────────────────────────────────────────────
 # Senza profilo l'unica schermata è il wizard; la nav viene attivata solo dopo.
 if not _has_profile():
-    inject_theme_css()
     from onboarding.wizard import run as run_onboarding
     run_onboarding()
     st.stop()
@@ -75,8 +77,6 @@ nav = st.navigation(
         st.Page(stats.run, title="Stats", icon="📊", url_path="stats"),
     ]
 )
-
-inject_theme_css()
 
 with st.sidebar:
     st.title("🔍 Junto")

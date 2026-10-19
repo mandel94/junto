@@ -1,13 +1,13 @@
 """
-Componente riutilizzabile: card di un job (design system Junto).
+Componente riutilizzabile: card di un annuncio.
 
-Riga 1: titolo (grande) + badge "Top X%" (posizione tra gli annunci in attesa)
-Riga 2: azienda · località · modalità (testo secondario)
-Riga 3: pill per le skill del profilo presenti nell'annuncio
+Riga 1: titolo + badge "Top X%" (posizione tra gli annunci in attesa)
+Riga 2: azienda · località · modalità
+Riga 3: chip con le skill del profilo presenti nell'annuncio
 Poi: punti chiave o testo evidenziato, link all'annuncio, voto.
 
-Tutti i testi che arrivano dal web (titolo, azienda, descrizione…) vengono
-escapati prima di essere mostrati come HTML.
+Stili: classi `.junto-*` definite in ui/theme/css.py (solo variabili del tema).
+Testi: ripuliti con ui.text.clean_text, poi escapati prima di andare nell'HTML.
 """
 from datetime import date as date_type
 import html
@@ -15,14 +15,10 @@ import re
 from functools import lru_cache
 
 import streamlit as st
-import streamlit_shadcn_ui as ui
 from rapidfuzz import fuzz
 
-# Alias `facade` richiesto dal design system riferimento.
-facade = ui
-
 from app_config import load_settings
-from design_tokens import top_share_variant
+from ui.text import clean_text
 
 RATING_LEGEND = (
     "1 = non mi interessa · 2 = poco · 3 = nella media · "
@@ -30,29 +26,32 @@ RATING_LEGEND = (
 )
 
 
+def top_badge_class(top_share_pct: float) -> str:
+    """Classe CSS del badge in base alla posizione: più piccolo = migliore match."""
+    if top_share_pct <= 10:
+        return "junto-badge--top"
+    if top_share_pct <= 30:
+        return "junto-badge--mid"
+    return "junto-badge--muted"
+
+
 # ─── helper: skill match (solo presentazione) ────────────────────────────────
 
 def _extract_skills(job: dict, profile_skills: list[str], k: int = 3) -> list[str]:
     """
-    Interseca le skill del profilo utente con le parole presenti in
-    title + description del job.  Restituisce le prime `k` in ordine
-    di comparsa.  Nessun accesso a DB / ranking: puro layer di vista.
-
-    Nota: il matching è su token lower-case, parole intere, skill lunghe
-    >=2 char per evitare match su preposizioni-like ("c", "r", ...).
+    Interseca le skill del profilo con le parole di title + description.
+    Restituisce le prime `k` in ordine di comparsa. Nessun accesso a DB/ranking.
+    Match su parole intere, skill di almeno 2 caratteri.
     """
     if not profile_skills:
         return []
-    haystack = (
-        f"{(job.get('title') or '')} {(job.get('description') or '')}"
-    ).lower()
+    haystack = f"{clean_text(job.get('title'))} {clean_text(job.get('description'))}".lower()
     out: list[str] = []
     seen: set[str] = set()
     for raw in profile_skills:
         s = (raw or "").strip()
         if len(s) < 2 or s.lower() in seen:
             continue
-        # match parola intera, case-insensitive
         if f" {s.lower()} " in f" {haystack} ":
             out.append(s)
             seen.add(s.lower())
@@ -73,19 +72,18 @@ def _work_mode_label(job: dict) -> str:
     return "in sede"
 
 
-# ─── helper: Variante B (highlight) ───────────────────────────────────────────
+# ─── helper: frasi chiave evidenziate ────────────────────────────────────────
 
 @lru_cache(maxsize=1)
 def _sentence_match_threshold() -> float:
-    """Threshold (0-100) for fuzzy sentence matching, from settings.yaml."""
+    """Soglia (0–100) per il match fuzzy delle frasi, da settings.yaml."""
     return load_settings().get("enrichment", {}).get("sentence_match_threshold", 85)
 
 
 def _highlight_sentences(description: str, important: list[str]) -> str:
     """
-    Locate the LLM-extracted important sentences inside the original
-    description via RapidFuzz and return an HTML string with the best
-    matches wrapped in <mark class="junto-highlight">.
+    Trova le frasi chiave (estratte dall'LLM) dentro la descrizione originale con
+    RapidFuzz e le evidenzia. Restituisce HTML sicuro (tutto escapato).
     """
     text = description or ""
     if not text or not important:
@@ -112,10 +110,7 @@ def _highlight_sentences(description: str, important: list[str]) -> str:
     out = []
     for i, seg in enumerate(segments):
         safe = html.escape(seg)
-        if i in matched:
-            out.append(f'<mark class="junto-highlight">{safe}</mark>')
-        else:
-            out.append(safe)
+        out.append(f'<mark class="junto-highlight">{safe}</mark>' if i in matched else safe)
     return " ".join(out)
 
 
@@ -131,25 +126,22 @@ def _show_description_text(text: str) -> None:
 
 def render_job_card(job: dict, show_rating: bool = True, card_variant: str = "keypoints") -> None:
     """
-    Renderizza la card di un job.
+    Renderizza la card di un annuncio.
 
-    Parameters
-    ----------
-    job : dict con le colonne della tabella `jobs` + opzionali
-          `rating`, `was_bookmarked`, `top_share` (percentuale, 8 = top 8%)
-    show_rating : se True, mostra i pulsanti di rating e le azioni
-    card_variant : "keypoints" (punti chiave) oppure
-                   "highlighted" (testo intero con frasi chiave evidenziate)
+    job : colonne della tabella `jobs` + opzionali `rating`, `was_bookmarked`,
+          `top_share` (percentuale: 8 = "top 8%")
+    show_rating : mostra voto e azioni
+    card_variant : "keypoints" (punti chiave) oppure "highlighted" (testo con frasi evidenziate)
     """
     job_id = job["id"]
-    title = html.escape(job.get("title") or "—")
-    company = html.escape(job.get("company") or "Azienda sconosciuta")
-    location = html.escape(job.get("location") or "")
+    title = html.escape(clean_text(job.get("title")) or "—")
+    company = html.escape(clean_text(job.get("company")) or "Azienda sconosciuta")
+    location = html.escape(clean_text(job.get("location")))
     job_type = job.get("job_type") or ""
     sal_min = job.get("salary_min")
     sal_max = job.get("salary_max")
     sal_cur = job.get("salary_currency") or "€"
-    description = job.get("description") or ""
+    description = clean_text(job.get("description"))
     url = job.get("url") or ""
     date_posted = job.get("date_posted")
     source = job.get("source") or ""
@@ -159,21 +151,20 @@ def render_job_card(job: dict, show_rating: bool = True, card_variant: str = "ke
     matched_skills = _extract_skills(job, profile_skills, k=3)
 
     with st.container(border=True):
-        # Riga 1: titolo + badge posizione
         col_title, col_score = st.columns([5, 1])
         with col_title:
             st.markdown(f'<div class="junto-card-title">{title}</div>', unsafe_allow_html=True)
         with col_score:
             if top_share is not None:
-                ui.badges(
-                    badge_list=[(f"Top {top_share:.0f}%", top_share_variant(top_share))],
-                    key=f"score_{job_id}",
+                st.markdown(
+                    f'<span class="junto-badge {top_badge_class(top_share)}">Top {top_share:.0f}%</span>'
+                    '<div class="junto-badge-caption">tra gli annunci in attesa</div>',
+                    unsafe_allow_html=True,
                 )
-                st.caption("tra gli annunci in attesa")
             else:
-                ui.badges(badge_list=[("—", "muted")], key=f"score_{job_id}")
+                st.markdown('<span class="junto-badge junto-badge--muted">—</span>',
+                            unsafe_allow_html=True)
 
-        # Riga 2: azienda · località · modalità
         mode = _work_mode_label(job)
         elems = [f"<strong>{company}</strong>"]
         if location:
@@ -181,12 +172,10 @@ def render_job_card(job: dict, show_rating: bool = True, card_variant: str = "ke
         elems.append(mode)
         st.markdown(f'<div class="junto-meta">{" · ".join(elems)}</div>', unsafe_allow_html=True)
 
-        # Riga 3: skill del profilo presenti nell'annuncio
         if matched_skills:
-            pills = [(s, "outline") for s in matched_skills]
-            ui.badges(badge_list=pills, key=f"skills_{job_id}")
+            chips = "".join(f'<span class="junto-chip">{html.escape(s)}</span>' for s in matched_skills)
+            st.markdown(chips, unsafe_allow_html=True)
 
-        # Riga 4: stipendio · tipo · pubblicazione
         col_a, col_b, col_c = st.columns(3)
         with col_a:
             if sal_min and sal_max:
@@ -212,13 +201,12 @@ def render_job_card(job: dict, show_rating: bool = True, card_variant: str = "ke
 
         st.divider()
 
-        # ── contenuto: punti chiave / testo evidenziato / descrizione grezza ───
         keypoints = job.get("enriched_keypoints") or []
         sentences = job.get("enriched_sentences") or []
 
         if card_variant == "keypoints" and keypoints:
             st.markdown('<div class="junto-section-title">Punti chiave</div>', unsafe_allow_html=True)
-            items = "".join(f"<li>{html.escape(k)}</li>" for k in keypoints)
+            items = "".join(f"<li>{html.escape(clean_text(k))}</li>" for k in keypoints)
             st.markdown(f'<ul class="junto-keypoints">{items}</ul>', unsafe_allow_html=True)
             with st.expander("Leggi la descrizione completa"):
                 _show_description_text(description or "Nessuna descrizione disponibile.")
@@ -226,7 +214,6 @@ def render_job_card(job: dict, show_rating: bool = True, card_variant: str = "ke
             st.markdown('<div class="junto-section-title">Frasi chiave evidenziate</div>', unsafe_allow_html=True)
             st.markdown(_highlight_sentences(description, sentences), unsafe_allow_html=True)
         else:
-            # Nessun punto chiave ancora pronto: mostra la descrizione grezza, una sola volta
             st.caption("Punti chiave non ancora disponibili per questo annuncio: vedi la descrizione.")
             with st.expander("Leggi la descrizione", expanded=True):
                 _show_description_text(description or "Nessuna descrizione disponibile.")
@@ -234,7 +221,6 @@ def render_job_card(job: dict, show_rating: bool = True, card_variant: str = "ke
         if url:
             st.link_button("🔗 Apri l'annuncio", url)
 
-        # ── voto e azioni ─────────────────────────────────────────────────────
         if show_rating:
             cooldown = load_settings().get("digest", {}).get("skip_cooldown_days", 7)
             st.markdown("**Come lo valuti?**")

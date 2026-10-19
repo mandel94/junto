@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 
 from app_config import load_settings
-from db.connection import get_connection
+from db.connection import get_connection, vec_to_list
 from ranking.features import SOURCE_MAP, seniority_match
 
 logger = logging.getLogger(__name__)
@@ -47,7 +47,7 @@ def get_scores(profile_id: int) -> dict[int, float]:
             if not row:
                 logger.warning("Profile not found (id=%d)", profile_id)
                 return {}
-            profile_embedding = np.array(row[0].to_list(), dtype=float)
+            profile_embedding = np.array(vec_to_list(row[0]), dtype=float)
             model_phase = row[1]
             profile_data = row[2] if isinstance(row[2], dict) else {}
             logger.debug("Profile loaded: model_phase=%s", model_phase)
@@ -115,7 +115,7 @@ def _score_rocchio(job_ids: list[int], profile_embedding: np.ndarray) -> dict[in
                 (job_ids,),
             )
             for job_id, emb in cur.fetchall():
-                scores[job_id] = _cosine(profile_embedding, np.array(emb.to_list(), dtype=float))
+                scores[job_id] = _cosine(profile_embedding, np.array(vec_to_list(emb), dtype=float))
     finally:
         conn.close()
     logger.debug("Rocchio: computed scores for %d jobs", len(scores))
@@ -166,7 +166,7 @@ def _score_lgbm(
     features, ids = [], []
     for i, row in enumerate(rows):
         job_id, emb, is_remote, sal_min, sal_max, date_posted, source, _title, tags = row
-        emb_vec = np.array(emb.to_list(), dtype=float)
+        emb_vec = np.array(vec_to_list(emb), dtype=float)
 
         sim_score = _cosine(profile_embedding, emb_vec)
         title_sim = _cosine(profile_embedding, title_embs[i])

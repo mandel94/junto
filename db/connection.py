@@ -17,3 +17,16 @@ def get_connection() -> psycopg2.extensions.connection:
     )
     register_vector(conn)
     return conn
+
+
+def vec_to_list(value) -> list[float]:
+    """
+    Converte un vettore letto dal DB in lista di float.
+
+    La forma restituita dal driver dipende dalla versione di pgvector: può essere
+    un oggetto con .to_list() oppure un numpy.ndarray (con .tolist()). Usare sempre
+    questa funzione invece di chiamare direttamente .to_list().
+    """
+    if hasattr(value, "to_list"):
+        return [float(x) for x in value.to_list()]
+    return [float(x) for x in value]

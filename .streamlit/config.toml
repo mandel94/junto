@@ -1,11 +1,13 @@
-# Tema Junto — design tokens applicati al runtime Streamlit.
-# I font custom (Inter, JetBrains Mono) vengono caricati via CSS
-# da design_tokens.py (webfont) perché config.toml accetta solo
-# { sans serif, serif, monospace } come enumerazione nativa.
+# Tema Junto: colori base dei widget nativi di Streamlit.
+# Valori del tema "limonata" (ui/theme/tokens.py). Se cambi ui.theme in
+# config/settings.yaml, aggiorna anche questo file con i colori del tema scelto:
+# Streamlit legge questi valori solo all'avvio, non da settings.yaml.
+# Il resto (card, badge, font, forme) è gestito dal CSS generato in ui/theme/css.py.
 
 [theme]
-base = "dark"
-backgroundColor = "#131722"
-secondaryBackgroundColor = "#1b1f2b"
-textColor = "#f0f0f0"
+base = "light"
+primaryColor = "#1E4FD8"
+backgroundColor = "#FFF8D6"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#0B1B3A"
 font = "sans serif"

@@ -60,3 +60,6 @@ enrichment:
   sentence_match_threshold: 85   # rapidfuzz similarity % to accept a sentence match
   heuristic_enabled: true    # cheap regex tagging on every scraped job
   llm_enabled: true          # toggle LLM key-point/sentence extraction
+
+ui:
+  theme: limonata          # limonata (chiaro) | te_freddo (scuro), vedi ui/theme/tokens.py
