@@ -174,7 +174,7 @@ def _enrich_salary(df: pd.DataFrame) -> None:
 
 
 def _upsert_jobs(conn, df: pd.DataFrame) -> int:
-    """Inserisce i job, salta i duplicati. Restituisce il numero di righe inserite."""
+    """Inserisce i job nuovi; per quelli già presenti aggiorna solo last_seen_at. Restituisce il numero di job nuovi."""
     logger.debug("Starting upsert of %d job records", len(df))
     inserted = 0
     duplicates = 0
@@ -225,9 +225,10 @@ def _upsert_jobs(conn, df: pd.DataFrame) -> int:
                 INSERT INTO jobs (
                     source, external_id, title, company, location, is_remote,
                     job_type, salary_min, salary_max, salary_currency,
-                    description, url, date_posted, metadata
-                ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                ON CONFLICT (external_id) DO NOTHING
+                    description, url, date_posted, metadata, last_seen_at
+                ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, now())
+                ON CONFLICT (external_id) DO UPDATE SET last_seen_at = now()
+                RETURNING (xmax = 0) AS inserted
                 """,
                 (
                     source, external_id, title, company, location, is_remote,
@@ -235,7 +236,8 @@ def _upsert_jobs(conn, df: pd.DataFrame) -> int:
                     description, url, posted, json.dumps(metadata) if metadata else None,
                 ),
             )
-            if cur.rowcount > 0:
+            # xmax = 0 solo per le righe appena inserite; per le esistenti è un aggiornamento
+            if cur.fetchone()[0]:
                 inserted += 1
             else:
                 duplicates += 1

@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from app_config import load_settings
+from ranking.freshness import freshness_clause
 from db.connection import get_connection, vec_to_list
 from ranking.features import SOURCE_MAP, seniority_match
 
@@ -52,25 +53,7 @@ def get_scores(profile_id: int) -> dict[int, float]:
             profile_data = row[2] if isinstance(row[2], dict) else {}
             logger.debug("Profile loaded: model_phase=%s", model_phase)
 
-            # job da mostrare: senza feedback, oppure "rimandati" (skip) con cooldown scaduto.
-            # Valutati, salvati o rimandati di recente restano esclusi.
-            cooldown_days = int(load_settings().get("digest", {}).get("skip_cooldown_days", 7))
-            cur.execute(
-                """
-                SELECT j.id FROM jobs j
-                LEFT JOIN feedback f ON f.job_id = j.id
-                WHERE j.embedding IS NOT NULL
-                  AND (
-                        f.id IS NULL
-                        OR (f.rating IS NULL
-                            AND NOT COALESCE(f.was_bookmarked, FALSE)
-                            AND COALESCE(f.was_skipped, FALSE)
-                            AND f.rated_at < now() - make_interval(days => %s))
-                  )
-                """,
-                (cooldown_days,),
-            )
-            job_ids = [r[0] for r in cur.fetchall()]
+            job_ids = candidate_job_ids(cur)
 
         logger.info("Found %d unrated jobs to score", len(job_ids))
         if not job_ids:
@@ -100,6 +83,37 @@ def get_scores(profile_id: int) -> dict[int, float]:
     finally:
         if not conn.closed:
             conn.close()
+
+
+# ─── selezione dei candidati ─────────────────────────────────────────────────
+
+def candidate_job_ids(cur) -> list[int]:
+    """
+    Annunci da mostrare nel digest:
+      - con embedding e non ancora valutati/salvati;
+      - "rimandati" (skip) solo se il cooldown è scaduto;
+      - ancora probabilmente aperti (ranking/freshness.py).
+    Riceve un cursore, così il test può eseguirla dentro una transazione annullata.
+    """
+    cooldown_days = int(load_settings().get("digest", {}).get("skip_cooldown_days", 7))
+    fresh_sql, fresh_params = freshness_clause()
+    cur.execute(
+        """
+        SELECT j.id FROM jobs j
+        LEFT JOIN feedback f ON f.job_id = j.id
+        WHERE j.embedding IS NOT NULL
+          AND (
+                f.id IS NULL
+                OR (f.rating IS NULL
+                    AND NOT COALESCE(f.was_bookmarked, FALSE)
+                    AND COALESCE(f.was_skipped, FALSE)
+                    AND f.rated_at < now() - make_interval(days => %s))
+          )
+          {fresh_sql}
+        """.format(fresh_sql=fresh_sql),
+        (cooldown_days, *fresh_params),
+    )
+    return [r[0] for r in cur.fetchall()]
 
 
 # ─── Rocchio ──────────────────────────────────────────────────────────────────

@@ -40,7 +40,8 @@ CREATE TABLE jobs (
     heuristic_tags          JSONB,
     enriched_keypoints      JSONB,
     enriched_sentences      JSONB,
-    enriched_at             TIMESTAMP
+    enriched_at             TIMESTAMP,
+    last_seen_at            TIMESTAMP DEFAULT now()  -- ultimo scraping che ha riscontrato l'annuncio
 );
 
 CREATE INDEX ON jobs USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
@@ -49,15 +50,19 @@ CREATE INDEX ON jobs USING ivfflat (embedding vector_cosine_ops) WITH (lists = 1
 -- Feedback utente
 -- ─────────────────────────────────────────
 CREATE TABLE feedback (
-    id              SERIAL PRIMARY KEY,
-    job_id          INTEGER REFERENCES jobs(id) ON DELETE CASCADE,
-    rating          SMALLINT CHECK (rating BETWEEN 1 AND 5),
-    was_opened      BOOLEAN DEFAULT FALSE,
-    was_bookmarked  BOOLEAN DEFAULT FALSE,
-    was_applied     BOOLEAN DEFAULT FALSE,
-    was_skipped     BOOLEAN DEFAULT FALSE,
-    rated_at        TIMESTAMP DEFAULT now(),
-    session_id      INTEGER
+    id                          SERIAL PRIMARY KEY,
+    job_id                      INTEGER REFERENCES jobs(id) ON DELETE CASCADE,
+    rating                      SMALLINT CHECK (rating BETWEEN 1 AND 5),
+    was_opened                  BOOLEAN DEFAULT FALSE,
+    was_bookmarked              BOOLEAN DEFAULT FALSE,
+    was_applied                 BOOLEAN DEFAULT FALSE,
+    was_skipped                 BOOLEAN DEFAULT FALSE,
+    rated_at                    TIMESTAMP DEFAULT now(),
+    session_id                  INTEGER,
+    like_reason                 TEXT,
+    like_reason_embedding       vector(768),
+    dislike_reason              TEXT,
+    dislike_reason_embedding    vector(768)
 );
 
 CREATE UNIQUE INDEX ON feedback (job_id);

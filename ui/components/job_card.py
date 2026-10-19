@@ -190,14 +190,14 @@ def render_job_card(job: dict, show_rating: bool = True, card_variant: str = "ke
             if job_type:
                 st.caption(f"📋 {job_type.capitalize()}")
         with col_c:
-            days_ago = ""
+            days_ago = "data non indicata"
             if date_posted:
                 if isinstance(date_posted, str):
                     import pandas as pd
                     date_posted = pd.to_datetime(date_posted).date()
                 delta = (date_type.today() - date_posted).days
                 days_ago = f"{delta} giorno fa" if delta == 1 else f"{delta} giorni fa"
-            st.caption(f"📅 {days_ago} · {source.capitalize()}")
+            st.caption(f"📅 {days_ago}" + (f" · {source.capitalize()}" if source else ""))
 
         st.divider()
 
@@ -208,14 +208,17 @@ def render_job_card(job: dict, show_rating: bool = True, card_variant: str = "ke
             st.markdown('<div class="junto-section-title">Punti chiave</div>', unsafe_allow_html=True)
             items = "".join(f"<li>{html.escape(clean_text(k))}</li>" for k in keypoints)
             st.markdown(f'<ul class="junto-keypoints">{items}</ul>', unsafe_allow_html=True)
-            with st.expander("Leggi la descrizione completa"):
+            # key legata all'annuncio: ogni nuova card parte con la sezione chiusa
+            # stessa etichetta e stessa key del ramo senza punti chiave: se i punti arrivano
+            # mentre la card è aperta, la sezione non si richiude
+            with st.expander("Leggi la descrizione", expanded=False, key=f"desc_{job_id}"):
                 _show_description_text(description or "Nessuna descrizione disponibile.")
         elif card_variant == "highlighted" and sentences:
             st.markdown('<div class="junto-section-title">Frasi chiave evidenziate</div>', unsafe_allow_html=True)
             st.markdown(_highlight_sentences(description, sentences), unsafe_allow_html=True)
         else:
             st.caption("Punti chiave non ancora disponibili per questo annuncio: vedi la descrizione.")
-            with st.expander("Leggi la descrizione", expanded=True):
+            with st.expander("Leggi la descrizione", expanded=False, key=f"desc_{job_id}"):
                 _show_description_text(description or "Nessuna descrizione disponibile.")
 
         if url:
@@ -226,7 +229,7 @@ def render_job_card(job: dict, show_rating: bool = True, card_variant: str = "ke
             st.markdown("**Come lo valuti?**")
             st.caption(RATING_LEGEND)
 
-            with st.expander("Aggiungi un motivo (opzionale)", expanded=False):
+            with st.expander("Aggiungi un motivo (opzionale)", expanded=False, key=f"reason_{job_id}"):
                 st.text_input("👍 Mi piace perché…", key=f"like_reason_{job_id}")
                 st.text_input("👎 Non mi piace perché…", key=f"dislike_reason_{job_id}")
 

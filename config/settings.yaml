@@ -28,7 +28,7 @@ scraping:
     - indeed
     - glassdoor
   results_per_query: 50
-  hours_old: 48
+  hours_old: 720                  # 30 giorni: serve a riscontrare anche annunci più vecchi (vedi freshness)
   min_refresh_interval_hours: 6
   dry_run: False                  # se true, chiama JobSpy ma non scrive nel DB
   save_raw_dataframes: true       # esporta ogni DataFrame in data/raw/ come Parquet
@@ -63,3 +63,9 @@ enrichment:
 
 ui:
   theme: limonata          # limonata (chiaro) | te_freddo (scuro), vedi ui/theme/tokens.py
+
+freshness:
+  # Un annuncio viene mostrato solo se è pubblicato da al più N giorni...
+  max_posting_age_days: 30
+  # ...e se lo scraping l'ha riscontrato negli ultimi N giorni (annuncio ancora attivo).
+  max_unseen_days: 7
