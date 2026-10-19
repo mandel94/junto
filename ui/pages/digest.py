@@ -32,7 +32,8 @@ from ui.components.job_card import render_job_card
 from ingestion.query_generator import generate_queries
 from ingestion.scraper import scrape_and_store
 from enrichment.heuristic import tag_unprocessed_jobs
-from enrichment.extractor import enrich_jobs, enrich_top_pool
+from enrichment.extractor import enrich_top_pool
+from enrichment.background import enrich_in_background, is_pending
 from enrichment.prefetch import PrefetchBuffer
 
 # Initialize logging for UI module
@@ -422,21 +423,24 @@ def _handle_refresh_button(profile_id: int, profile_text: str, onboarding_answer
         st.info("Nessun nuovo annuncio trovato con le ricerche di oggi.")
 
 
-def _maybe_enrich_fallback(job: dict) -> dict:
+def _ensure_keypoints_in_background(job: dict) -> dict:
     """
-    Se la card non ha ancora i punti chiave, li calcola ora (una volta sola).
-    Non blocca se l'enrichment è già in corso in background.
+    Se l'annuncio non ha ancora i punti chiave, avvia il calcolo in background.
+    Non blocca: la card mostra la descrizione grezza finché non arrivano.
     """
-    if job.get("enriched_at") or _ENRICH_STATE["running"]:
-        return job
-    with st.spinner("Preparo i punti chiave di questo annuncio (solo la prima volta)…"):
-        results = enrich_jobs([job["id"]])
-    if job["id"] in results:
-        data = results[job["id"]]
-        job["enriched_keypoints"] = data["key_points"]
-        job["enriched_sentences"] = data["important_sentences"]
-        job["enriched_at"] = True
+    if not job.get("enriched_at"):
+        enrich_in_background([job["id"]])
     return job
+
+
+@st.fragment(run_every=3)
+def _wait_for_keypoints(job_id: int) -> None:
+    """Controlla ogni 3 s e ricarica la pagina quando i punti chiave sono pronti."""
+    rows = _load_jobs([job_id])
+    if rows and rows[0].get("enriched_at"):
+        st.rerun(scope="app")
+    if is_pending(job_id):
+        st.caption("⏳ Preparo i punti chiave di questo annuncio: nel frattempo puoi leggere la descrizione.")
 
 
 # ─── azioni: annulla / rimanda / salva ───────────────────────────────────────
@@ -624,7 +628,7 @@ def run() -> None:
     scores = st.session_state.get("digest_scores", {}) or {}
     _enrich_with_score(jobs, scores)
 
-    jobs[0] = _maybe_enrich_fallback(jobs[0])
+    jobs[0] = _ensure_keypoints_in_background(jobs[0])
     variant = st.radio(
         "Come vuoi leggere l'annuncio?",
         options=["keypoints", "highlighted"],
@@ -635,3 +639,5 @@ def run() -> None:
     )
 
     render_job_card(jobs[0], show_rating=True, card_variant=variant)
+    if not jobs[0].get("enriched_at") and is_pending(jobs[0]["id"]):
+        _wait_for_keypoints(jobs[0]["id"])

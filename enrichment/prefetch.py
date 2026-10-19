@@ -1,23 +1,15 @@
 """
-Read-ahead enrichment buffer for job cards during a rating session.
+Buffer di lettura anticipata (prefetch) per le card del Digest.
 
-Maintains a lookahead buffer of N not-yet-shown jobs whose LLM enrichment
-is already finished.  Background work is triggered only by explicit user
-actions (rating / skip) inside an active session.
-
-Thread safety: daemon threads survive Streamlit reruns because the
-underlying Tornado process keeps running.  The buffer object lives in
-`st.session_state` and is pickled across reruns; thread references are
-re-hydrated on the next execution and don't need to persist.
+Tiene arricchiti in background i prossimi annunci del digest, così quando l'utente
+arriva a una card i punti chiave sono già pronti. Non blocca mai la UI: l'avvio e
+l'avanzamento usano il registro condiviso di enrichment/background.py.
 """
-import logging
-import threading
-
-logger = logging.getLogger(__name__)
+from enrichment.background import enrich_in_background
 
 
 class PrefetchBuffer:
-    """Read-ahead enrichment buffer controlled by card advances."""
+    """Mantiene arricchiti i job vicini alla card corrente."""
 
     def __init__(
         self,
@@ -26,57 +18,20 @@ class PrefetchBuffer:
         initial_sync: int = 2,
         max_concurrent: int = 1,
     ) -> None:
+        # initial_sync e max_concurrent restano nella firma per compatibilità con settings.yaml
         self.job_ids = list(job_ids)
         self.buffer_size = buffer_size
         self.initial_sync = initial_sync
         self.max_concurrent = max_concurrent
-        self._lock = threading.Lock()
-        self._active_job_ids: set[int] = set()
-
-    # ── public API ───────────────────────────────────────────────────────────
 
     def start(self) -> None:
-        """Synchronously enrich the first N jobs (the only intentional wait)."""
-        from enrichment.extractor import enrich_jobs
-
-        first_n = self.job_ids[: self.initial_sync]
-        if not first_n:
-            return
-        logger.info("prefetch start: enriching first %d jobs", len(first_n))
-        enrich_jobs(first_n)
+        """Avvia in background l'arricchimento dei primi job del digest. Non blocca."""
+        first_n = self.job_ids[: max(self.initial_sync, 1)]
+        if first_n:
+            enrich_in_background(first_n)
 
     def advance(self, current_index: int) -> None:
-        """
-        Trigger background enrichment for the slot that just left the
-        buffer window.  Call AFTER digest_index has been incremented.
-        """
+        """Avvia in background il job che entra nella finestra di lettura anticipata."""
         target = current_index + self.buffer_size - 1
-        if target >= len(self.job_ids):
-            return
-        job_id = self.job_ids[target]
-        self._enqueue(job_id)
-
-    # ── internal ─────────────────────────────────────────────────────────────
-
-    def _enqueue(self, job_id: int) -> None:
-        with self._lock:
-            if job_id in self._active_job_ids:
-                return
-            if len(self._active_job_ids) >= self.max_concurrent:
-                return
-            self._active_job_ids.add(job_id)
-
-        logger.debug("prefetch: starting background enrichment for job %d", job_id)
-        t = threading.Thread(target=self._run, args=(job_id,), daemon=True)
-        t.start()
-
-    def _run(self, job_id: int) -> None:
-        try:
-            from enrichment.extractor import enrich_jobs
-
-            enrich_jobs([job_id])
-        except Exception:
-            logger.debug("background enrichment failed for job %d", job_id, exc_info=True)
-        finally:
-            with self._lock:
-                self._active_job_ids.discard(job_id)
+        if target < len(self.job_ids):
+            enrich_in_background([self.job_ids[target]])
