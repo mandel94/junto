@@ -12,18 +12,19 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 from db.connection import get_connection
+from db.profiles import get_active_profile
 from ui.components.job_card import render_job_card
 
 
 PAGE_SIZE = 20
 
 
-def _load_history(rating_filter: list[int] | None, source_filter: str, limit: int) -> list[dict]:
+def _load_history(profile_id: int, rating_filter: list[int] | None, source_filter: str, limit: int) -> list[dict]:
     """Carica al massimo `limit` valutazioni (più recenti prima), con i filtri applicati."""
     conn = get_connection()
     with conn.cursor() as cur:
-        conditions = ["f.rating IS NOT NULL"]
-        params: list = []
+        conditions = ["f.profile_id = %s", "f.rating IS NOT NULL"]
+        params: list = [profile_id]
 
         if rating_filter:
             conditions.append("f.rating = ANY(%s)")
@@ -55,11 +56,11 @@ def _load_history(rating_filter: list[int] | None, source_filter: str, limit: in
     return rows
 
 
-def _count_history(rating_filter: list[int] | None, source_filter: str) -> int:
+def _count_history(profile_id: int, rating_filter: list[int] | None, source_filter: str) -> int:
     conn = get_connection()
     with conn.cursor() as cur:
-        conditions = ["f.rating IS NOT NULL"]
-        params: list = []
+        conditions = ["f.profile_id = %s", "f.rating IS NOT NULL"]
+        params: list = [profile_id]
         if rating_filter:
             conditions.append("f.rating = ANY(%s)")
             params.append(rating_filter)
@@ -100,8 +101,12 @@ def run() -> None:
         st.session_state["history_limit"] = PAGE_SIZE
 
     limit = st.session_state.get("history_limit", PAGE_SIZE)
-    total = _count_history(rating_filter or None, source_filter)
-    jobs = _load_history(rating_filter or None, source_filter, limit)
+    profile = get_active_profile()
+    if profile is None:
+        st.info("Seleziona un profilo.")
+        return
+    total = _count_history(profile.id, rating_filter or None, source_filter)
+    jobs = _load_history(profile.id, rating_filter or None, source_filter, limit)
 
     st.caption(f"Mostro {len(jobs)} di {total} valutazioni")
     st.divider()

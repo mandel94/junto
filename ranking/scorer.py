@@ -53,7 +53,7 @@ def get_scores(profile_id: int) -> dict[int, float]:
             profile_data = row[2] if isinstance(row[2], dict) else {}
             logger.debug("Profile loaded: model_phase=%s", model_phase)
 
-            job_ids = candidate_job_ids(cur)
+            job_ids = candidate_job_ids(cur, profile_id)
 
         logger.info("Found %d unrated jobs to score", len(job_ids))
         if not job_ids:
@@ -62,7 +62,7 @@ def get_scores(profile_id: int) -> dict[int, float]:
 
         if model_phase == "lgbm":
             logger.debug("Using LightGBM scoring")
-            blob = _load_lgbm_blob(conn)
+            blob = _load_lgbm_blob(conn, profile_id)
             if blob:
                 conn.close()
                 result = _score_lgbm(job_ids, profile_embedding, blob, profile_data)
@@ -87,21 +87,24 @@ def get_scores(profile_id: int) -> dict[int, float]:
 
 # ─── selezione dei candidati ─────────────────────────────────────────────────
 
-def candidate_job_ids(cur) -> list[int]:
+def candidate_job_ids(cur, profile_id: int) -> list[int]:
     """
-    Annunci da mostrare nel digest:
-      - con embedding e non ancora valutati/salvati;
+    Annunci da mostrare nel digest di UN profilo:
+      - appartengono al profilo (profile_jobs) e hanno embedding;
+      - non ancora valutati/salvati da questo profilo;
       - "rimandati" (skip) solo se il cooldown è scaduto;
-      - ancora probabilmente aperti (ranking/freshness.py).
+      - ancora probabilmente aperti per questo profilo (ranking/freshness.py).
     Riceve un cursore, così il test può eseguirla dentro una transazione annullata.
     """
     cooldown_days = int(load_settings().get("digest", {}).get("skip_cooldown_days", 7))
     fresh_sql, fresh_params = freshness_clause()
     cur.execute(
         """
-        SELECT j.id FROM jobs j
-        LEFT JOIN feedback f ON f.job_id = j.id
-        WHERE j.embedding IS NOT NULL
+        SELECT j.id FROM profile_jobs pj
+        JOIN jobs j ON j.id = pj.job_id
+        LEFT JOIN feedback f ON f.job_id = j.id AND f.profile_id = pj.profile_id
+        WHERE pj.profile_id = %s
+          AND j.embedding IS NOT NULL
           AND (
                 f.id IS NULL
                 OR (f.rating IS NULL
@@ -111,7 +114,7 @@ def candidate_job_ids(cur) -> list[int]:
           )
           {fresh_sql}
         """.format(fresh_sql=fresh_sql),
-        (cooldown_days, *fresh_params),
+        (profile_id, cooldown_days, *fresh_params),
     )
     return [r[0] for r in cur.fetchall()]
 
@@ -213,11 +216,13 @@ def _cosine(a: np.ndarray, b: np.ndarray) -> float:
     return float(np.dot(a, b) / denom) if denom > 0 else 0.0
 
 
-def _load_lgbm_blob(conn) -> bytes | None:
+def _load_lgbm_blob(conn, profile_id: int) -> bytes | None:
     logger.debug("Loading LightGBM model blob from database")
     with conn.cursor() as cur:
         cur.execute(
-            "SELECT model_blob FROM model_checkpoints ORDER BY val_ndcg DESC LIMIT 1"
+            "SELECT model_blob FROM model_checkpoints WHERE profile_id = %s "
+            "ORDER BY val_ndcg DESC LIMIT 1",
+            (profile_id,),
         )
         row = cur.fetchone()
     if row:

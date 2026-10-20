@@ -129,6 +129,29 @@ h1, h2, h3, .junto-card-title {{
   margin-top: 2px;
 }}
 
+/* ── schermata selezione profilo ─────────────────────── */
+.junto-gate-title {{
+  font-family: var(--font-display); font-size: 2rem; font-weight: 700;
+  text-align: center; margin: var(--space-4) 0 var(--space-1) 0; color: var(--text);
+}}
+.junto-gate-sub {{
+  text-align: center; color: var(--text-muted); margin-bottom: var(--space-4);
+}}
+.junto-avatar {{
+  width: 72px; height: 72px; border-radius: 50%; margin: var(--space-2) auto var(--space-2) auto;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--primary); color: var(--primary-text);
+  font-family: var(--font-display); font-size: 1.5rem; font-weight: 700;
+}}
+.junto-avatar--add {{
+  background: var(--surface-muted); color: var(--action);
+  border: 2px dashed var(--border); font-size: 2rem;
+}}
+.junto-gate-name {{
+  text-align: center; font-weight: 700; font-size: 1.05rem; color: var(--text);
+  margin-bottom: var(--space-1);
+}}
+
 /* ── bottoni nativi di Streamlit (solo forma, i colori vengono da config.toml) ── */
 [data-testid="stBaseButton-secondary"], [data-testid="stBaseButton-primary"] {{
   border-radius: var(--radius-md) !important;

@@ -71,6 +71,8 @@ def scrape_and_store(
     hours_old: int = 48,
     sites: list[str] | None = None,
     progress_cb=None,
+    *,
+    profile_id: int,
 ) -> int:
     """
     Scrapa le query fornite e salva i nuovi annunci nel DB.
@@ -132,7 +134,7 @@ def scrape_and_store(
             conn = get_connection()
 
         _enrich_salary(df)
-        new = _upsert_jobs(conn, df)
+        new = _upsert_jobs(conn, df, profile_id)
         total_new += new
         logger.info("Inserted %d new jobs from query '%s' (total so far: %d)", new, query, total_new)
 
@@ -173,7 +175,7 @@ def _enrich_salary(df: pd.DataFrame) -> None:
         logger.info("Salary extracted from description for %d jobs", enriched)
 
 
-def _upsert_jobs(conn, df: pd.DataFrame) -> int:
+def _upsert_jobs(conn, df: pd.DataFrame, profile_id: int) -> int:
     """Inserisce i job nuovi; per quelli già presenti aggiorna solo last_seen_at. Restituisce il numero di job nuovi."""
     logger.debug("Starting upsert of %d job records", len(df))
     inserted = 0
@@ -228,7 +230,7 @@ def _upsert_jobs(conn, df: pd.DataFrame) -> int:
                     description, url, date_posted, metadata, last_seen_at
                 ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, now())
                 ON CONFLICT (external_id) DO UPDATE SET last_seen_at = now()
-                RETURNING (xmax = 0) AS inserted
+                RETURNING id, (xmax = 0) AS inserted
                 """,
                 (
                     source, external_id, title, company, location, is_remote,
@@ -236,8 +238,18 @@ def _upsert_jobs(conn, df: pd.DataFrame) -> int:
                     description, url, posted, json.dumps(metadata) if metadata else None,
                 ),
             )
+            job_id, is_new = cur.fetchone()
+            # L'annuncio appartiene a questo profilo (l'archivio resta condiviso)
+            cur.execute(
+                """
+                INSERT INTO profile_jobs (profile_id, job_id, found_at, last_seen_at)
+                VALUES (%s, %s, now(), now())
+                ON CONFLICT (profile_id, job_id) DO UPDATE SET last_seen_at = now()
+                """,
+                (profile_id, job_id),
+            )
             # xmax = 0 solo per le righe appena inserite; per le esistenti è un aggiornamento
-            if cur.fetchone()[0]:
+            if is_new:
                 inserted += 1
             else:
                 duplicates += 1

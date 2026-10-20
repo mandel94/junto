@@ -18,7 +18,7 @@ from db.connection import get_connection
 from ranking.trainer import maybe_retrain
 
 
-def _load_feedback_df() -> pd.DataFrame:
+def _load_feedback_df(profile_id: int) -> pd.DataFrame:
     conn = get_connection()
     with conn.cursor() as cur:
         cur.execute(
@@ -28,9 +28,10 @@ def _load_feedback_df() -> pd.DataFrame:
                    f.was_bookmarked, f.was_applied
             FROM feedback f
             JOIN jobs j ON j.id = f.job_id
-            WHERE f.rating IS NOT NULL
+            WHERE f.profile_id = %s AND f.rating IS NOT NULL
             ORDER BY f.rated_at
-            """
+            """,
+            (profile_id,),
         )
         cols = [d[0] for d in cur.description]
         rows = cur.fetchall()
@@ -42,31 +43,30 @@ def _load_feedback_df() -> pd.DataFrame:
     return df
 
 
-def _get_feedback_count() -> int:
+def _get_feedback_count(profile_id: int) -> int:
     """Returns total number of rated jobs."""
     conn = get_connection()
     with conn.cursor() as cur:
-        cur.execute("SELECT COUNT(*) FROM feedback WHERE rating IS NOT NULL")
+        cur.execute("SELECT COUNT(*) FROM feedback WHERE profile_id = %s AND rating IS NOT NULL", (profile_id,))
         count = int(cur.fetchone()[0])
     conn.close()
     return count
 
 
 def _get_profile_id() -> int | None:
-    """Returns the user profile ID."""
-    conn = get_connection()
-    with conn.cursor() as cur:
-        cur.execute("SELECT id FROM user_profile LIMIT 1")
-        row = cur.fetchone()
-    conn.close()
-    return row[0] if row else None
+    """ID del profilo attivo nella sessione."""
+    from db.profiles import get_active_profile
+    profile = get_active_profile()
+    return profile.id if profile else None
 
 
-def _load_session_df() -> pd.DataFrame:
+def _load_session_df(profile_id: int) -> pd.DataFrame:
     conn = get_connection()
     with conn.cursor() as cur:
         cur.execute(
-            "SELECT session_date, jobs_shown, jobs_rated, model_phase FROM ranking_sessions ORDER BY session_date"
+            "SELECT session_date, jobs_shown, jobs_rated, model_phase FROM ranking_sessions "
+            "WHERE profile_id = %s ORDER BY session_date",
+            (profile_id,),
         )
         cols = [d[0] for d in cur.description]
         rows = cur.fetchall()
@@ -81,10 +81,14 @@ def _load_session_df() -> pd.DataFrame:
 def run() -> None:
     st.title("📊 Statistiche")
 
-    df = _load_feedback_df()
-    sessions_df = _load_session_df()
-    feedback_count = _get_feedback_count()
     profile_id = _get_profile_id()
+    if profile_id is None:
+        st.info("Seleziona un profilo.")
+        return
+
+    df = _load_feedback_df(profile_id)
+    sessions_df = _load_session_df(profile_id)
+    feedback_count = _get_feedback_count(profile_id)
     min_feedback_to_train = int(load_settings().get("lgbm", {}).get("min_feedback_to_train", 30))
 
     # ── Retrain Model: nel pannello principale (anche senza dati ancora) ──────

@@ -157,7 +157,7 @@ def render_job_card(job: dict, show_rating: bool = True, card_variant: str = "ke
         with col_score:
             if top_share is not None:
                 st.markdown(
-                    f'<span class="junto-badge {top_badge_class(top_share)}">Top {top_share:.0f}%</span>'
+                    f'<span class="junto-badge {top_badge_class(top_share)}">Top {max(top_share, 1):.0f}%</span>'
                     '<div class="junto-badge-caption">tra gli annunci in attesa</div>',
                     unsafe_allow_html=True,
                 )

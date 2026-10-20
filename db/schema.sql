@@ -67,7 +67,6 @@ CREATE TABLE feedback (
     dislike_reason_embedding    vector(768)
 );
 
-CREATE UNIQUE INDEX ON feedback (job_id);
 CREATE UNIQUE INDEX feedback_profile_job_idx ON feedback (profile_id, job_id);
 
 -- Appartenenza annuncio ↔ profilo: l'archivio annunci è condiviso, la visibilità no

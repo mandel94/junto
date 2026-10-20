@@ -40,7 +40,7 @@ def maybe_retrain(profile_id: int, min_feedback: int = 30) -> bool:
     conn = get_connection()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT COUNT(*) FROM feedback WHERE rating IS NOT NULL")
+            cur.execute("SELECT COUNT(*) FROM feedback WHERE rating IS NOT NULL AND profile_id = %s", (profile_id,))
             count = int(cur.fetchone()[0])
 
         logger.info("Feedback count in database: %d", count)
@@ -61,7 +61,7 @@ def maybe_retrain(profile_id: int, min_feedback: int = 30) -> bool:
             profile_data = row[1] if isinstance(row[1], dict) else {}
 
         logger.debug("Building feature matrix from feedback")
-        X, y = _build_features(conn, profile_embedding, profile_data)
+        X, y = _build_features(conn, profile_embedding, profile_data, profile_id)
         if len(X) < min_feedback:
             logger.info("Insufficient samples after feature extraction (%d/%d)", len(X), min_feedback)
             return False
@@ -90,7 +90,8 @@ def maybe_retrain(profile_id: int, min_feedback: int = 30) -> bool:
         logger.debug("Retrieving previous checkpoint")
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT val_ndcg FROM model_checkpoints ORDER BY trained_at DESC LIMIT 1"
+                "SELECT val_ndcg FROM model_checkpoints WHERE profile_id = %s ORDER BY trained_at DESC LIMIT 1",
+                (profile_id,),
             )
             prev_row = cur.fetchone()
         prev_ndcg = float(prev_row[0]) if prev_row else 0.0
@@ -127,7 +128,7 @@ def maybe_retrain(profile_id: int, min_feedback: int = 30) -> bool:
 # ─── helpers ──────────────────────────────────────────────────────────────────
 
 def _build_features(
-    conn, profile_embedding: np.ndarray, profile_data: dict
+    conn, profile_embedding: np.ndarray, profile_data: dict, profile_id: int
 ) -> tuple[pd.DataFrame, np.ndarray]:
     today = date_type.today()
     sal_min_pref = float(profile_data.get("salary_min") or 0)
@@ -142,8 +143,9 @@ def _build_features(
                    j.title, j.heuristic_tags
             FROM feedback f
             JOIN jobs j ON j.id = f.job_id
-            WHERE f.rating IS NOT NULL AND j.embedding IS NOT NULL
+            WHERE f.profile_id = %s AND f.rating IS NOT NULL AND j.embedding IS NOT NULL
             """,
+            (profile_id,),
         )
         rows = cur.fetchall()
 

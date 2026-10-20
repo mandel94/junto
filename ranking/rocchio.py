@@ -77,8 +77,9 @@ def update_profile_embedding(
                 SELECT j.embedding
                 FROM feedback f
                 JOIN jobs j ON j.id = f.job_id
-                WHERE f.rating >= 4 AND j.embedding IS NOT NULL
+                WHERE f.profile_id = %s AND f.rating >= 4 AND j.embedding IS NOT NULL
                 """,
+                (profile_id,),
             )
             pos_rows = cur.fetchall()
 
@@ -88,8 +89,9 @@ def update_profile_embedding(
                 SELECT j.embedding
                 FROM feedback f
                 JOIN jobs j ON j.id = f.job_id
-                WHERE f.rating <= 2 AND j.embedding IS NOT NULL
+                WHERE f.profile_id = %s AND f.rating <= 2 AND j.embedding IS NOT NULL
                 """,
+                (profile_id,),
             )
             neg_rows = cur.fetchall()
 
@@ -98,8 +100,9 @@ def update_profile_embedding(
                 """
                 SELECT like_reason_embedding
                 FROM feedback
-                WHERE like_reason_embedding IS NOT NULL
+                WHERE profile_id = %s AND like_reason_embedding IS NOT NULL
                 """,
+                (profile_id,),
             )
             like_rows = cur.fetchall()
 
@@ -108,8 +111,9 @@ def update_profile_embedding(
                 """
                 SELECT dislike_reason_embedding
                 FROM feedback
-                WHERE dislike_reason_embedding IS NOT NULL
+                WHERE profile_id = %s AND dislike_reason_embedding IS NOT NULL
                 """,
+                (profile_id,),
             )
             dislike_rows = cur.fetchall()
 

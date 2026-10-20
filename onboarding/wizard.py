@@ -46,6 +46,15 @@ def run() -> None:
     if "ob_answers" not in st.session_state:
         st.session_state.ob_answers = {}
 
+    # Se ci sono già profili, l'utente può tornare alla selezione senza crearne uno nuovo
+    from db.profiles import list_profiles
+    if list_profiles():
+        if st.button("← Torna alla selezione profilo", key="back_to_gate"):
+            st.session_state.pop("creating_profile", None)
+            st.session_state.pop("ob_step", None)
+            st.session_state.pop("ob_answers", None)
+            st.rerun()
+
     step = st.session_state.ob_step
     st.progress((step) / (len(STEPS) - 1), text=f"Passo {step + 1} di {len(STEPS)}: {STEPS[step]}")
     st.divider()
@@ -68,6 +77,12 @@ def _step_a() -> None:
     a = st.session_state.ob_answers
     st.header("A — Identità professionale")
 
+    a["profile_name"] = st.text_input(
+        "Come vuoi chiamare questo profilo?",
+        value=a.get("profile_name", ""),
+        placeholder="es. Ricerca 2026, Lavoro estate, Plan B",
+        help="Il nome compare nella schermata di selezione profilo.",
+    )
     a["current_role"] = st.text_input(
         "Qual è il tuo ruolo attuale o più recente?",
         value=a.get("current_role", ""),
@@ -266,7 +281,12 @@ def _step_summary() -> None:
                 profile_text, generated_by_llm = _synthesize_profile(a)
             with st.spinner("Calcolo l'embedding del profilo…"):
                 emb = embed_single(f"query: {profile_text}")
-            _save_to_db(a, profile_text, emb)
+            from db.profiles import create_profile, set_active_profile
+            from db.profiles import list_profiles
+            name = a.pop("profile_name", "") or f"Profilo {len(list_profiles()) + 1}"
+            new_id = create_profile(name, a, profile_text, emb)
+            set_active_profile(new_id)
+            st.session_state.pop("creating_profile", None)
             logger.info("Profile saved successfully")
             # reset onboarding state
             st.session_state.pop("ob_step", None)
@@ -324,23 +344,3 @@ def _synthesize_profile(answers: dict) -> tuple[str, bool]:
         return fallback, False
 
 
-def _save_to_db(answers: dict, profile_text: str, embedding) -> None:
-    logger.debug("Saving profile to database")
-    conn = get_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM user_profile")  # single-user
-            cur.execute(
-                """
-                INSERT INTO user_profile (onboarding_answers, profile_text, profile_embedding, model_phase)
-                VALUES (%s, %s, %s, 'rocchio')
-                """,
-                (json.dumps(answers, ensure_ascii=False), profile_text, embedding.tolist()),
-            )
-        conn.commit()
-        logger.info("User profile saved successfully")
-    except Exception as exc:
-        logger.error("Failed to save profile to database", exc_info=True)
-        raise
-    finally:
-        conn.close()

@@ -39,22 +39,22 @@ min_feedback = cfg.get("lgbm", {}).get("min_feedback_to_train", 30)
 
 conn = get_connection()
 with conn.cursor() as cur:
-    cur.execute("SELECT id FROM user_profile LIMIT 1")
-    row = cur.fetchone()
+    cur.execute("SELECT id FROM user_profile ORDER BY id")
+    profile_ids = [r[0] for r in cur.fetchall()]
 conn.close()
 
-if not row:
+if not profile_ids:
     logger.warning("No profile found. Skipping retrain.")
     sys.exit(0)
 
-profile_id = row[0]
-try:
-    saved = maybe_retrain(profile_id, min_feedback=min_feedback)
-    if saved:
-        logger.info("Weekly retrain completed: new checkpoint saved")
-    else:
-        logger.info("Weekly retrain completed: insufficient feedback or no improvement")
-except Exception as exc:
-    logger.error("Weekly retrain failed", exc_info=True)
-    raise
+# Ogni profilo ha il suo modello: si riaddestra separatamente, un errore non ferma gli altri
+for profile_id in profile_ids:
+    try:
+        saved = maybe_retrain(profile_id, min_feedback=min_feedback)
+        if saved:
+            logger.info("Profile %d: new checkpoint saved", profile_id)
+        else:
+            logger.info("Profile %d: insufficient feedback or no improvement", profile_id)
+    except Exception:
+        logger.error("Profile %d: retrain failed", profile_id, exc_info=True)
 EOF

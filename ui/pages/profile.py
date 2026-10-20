@@ -15,14 +15,15 @@ if str(_ROOT) not in sys.path:
 from db.connection import get_connection
 
 
-def _load_profile() -> dict | None:
+def _load_profile(profile_id: int) -> dict | None:
     conn = get_connection()
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT id, onboarding_answers, profile_text, model_phase, created_at, updated_at
-            FROM user_profile LIMIT 1
-            """
+            SELECT id, onboarding_answers, profile_text, model_phase, created_at, updated_at, name
+            FROM user_profile WHERE id = %s
+            """,
+            (profile_id,),
         )
         row = cur.fetchone()
     conn.close()
@@ -35,31 +36,38 @@ def _load_profile() -> dict | None:
         "model_phase": row[3],
         "created_at": row[4],
         "updated_at": row[5],
+        "name": row[6],
     }
 
 
-def _feedback_count() -> int:
+def _feedback_count(profile_id: int) -> int:
     conn = get_connection()
     with conn.cursor() as cur:
-        cur.execute("SELECT COUNT(*) FROM feedback WHERE rating IS NOT NULL")
+        cur.execute("SELECT COUNT(*) FROM feedback WHERE profile_id = %s AND rating IS NOT NULL", (profile_id,))
         count = cur.fetchone()[0]
     conn.close()
     return int(count)
 
 
 def run() -> None:
-    st.title("👤 Il tuo profilo")
+    from db.profiles import get_active_profile, delete_profile, clear_active_profile
+    active = get_active_profile()
+    if active is None:
+        st.warning("Nessun profilo selezionato.")
+        return
 
-    profile = _load_profile()
+    st.title(f"👤 {active.name}")
+
+    profile = _load_profile(active.id)
     if not profile:
-        st.warning("Nessun profilo trovato.")
+        st.warning("Profilo non trovato.")
         return
 
     answers: dict = profile["onboarding_answers"] or {}
 
     # ── badge stato modello ────────────────────────────────────────────────────
     phase = profile["model_phase"]
-    fb_count = _feedback_count()
+    fb_count = _feedback_count(active.id)
     col_phase, col_fb = st.columns(2)
     with col_phase:
         if phase == "lgbm":
@@ -125,23 +133,15 @@ def run() -> None:
 
     # ── reset onboarding ──────────────────────────────────────────────────────
     st.divider()
-    st.subheader("Rifare l'onboarding")
+    st.subheader("Elimina questo profilo")
     st.markdown(
-        "Questo cancella il profilo attuale (risposte, sintesi e vettore). "
-        "Le valutazioni già date restano nello storico, ma il ranking ripartirà dal nuovo profilo. "
-        "**Non si può annullare.**"
+        "Cancella questo profilo con le sue valutazioni, sessioni e modelli. "
+        "Gli altri profili non vengono toccati. **Non si può annullare.**"
     )
-    confirmed = st.checkbox("Ho capito, voglio cancellare il profilo attuale", key="reset_profile_confirm")
-    if st.button("🔄 Cancella profilo e rifai l'onboarding", type="secondary", disabled=not confirmed):
-        conn = get_connection()
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM user_profile")
-        conn.commit()
-        conn.close()
-        # Pulisce il digest in sessione per forzare ricalcolo
-        for key in ["digest_ids", "digest_index", "digest_session_id", "prefetch_buffer", "last_action"]:
-            st.session_state.pop(key, None)
-        st.session_state.pop("reset_profile_confirm", None)
+    confirmed = st.checkbox(f"Ho capito: elimina il profilo «{active.name}»", key="delete_profile_confirm")
+    if st.button("🗑 Elimina profilo", type="secondary", disabled=not confirmed):
+        delete_profile(active.id)
+        clear_active_profile()
         st.rerun()
 
 

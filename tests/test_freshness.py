@@ -12,6 +12,16 @@ import pytest
 from ranking.freshness import freshness_clause
 from ranking.scorer import candidate_job_ids
 
+
+def _pid(cur) -> int:
+    """Profilo di riferimento per i test (il più vecchio, cioè quello attuale)."""
+    cur.execute("SELECT MIN(id) FROM user_profile")
+    return cur.fetchone()[0]
+
+
+def _candidates(cur) -> list[int]:
+    return candidate_job_ids(cur, _pid(cur))
+
 VECTOR = "[" + ",".join(["0.1"] * 768) + "]"
 
 
@@ -44,35 +54,43 @@ def _job(cur, ext_id, *, posted_days_ago=None, scraped_days_ago=0, seen_days_ago
         """,
         (ext_id, posted, scraped_days_ago, seen_days_ago, VECTOR),
     )
-    return cur.fetchone()[0]
+    job_id = cur.fetchone()[0]
+    cur.execute(
+        """
+        INSERT INTO profile_jobs (profile_id, job_id, found_at, last_seen_at)
+        VALUES (%s, %s, now() - make_interval(days => %s), now() - make_interval(days => %s))
+        """,
+        (_pid(cur), job_id, scraped_days_ago, seen_days_ago),
+    )
+    return job_id
 
 
 def test_clause_reads_settings_and_has_defaults():
     sql, params = freshness_clause({"freshness": {"max_posting_age_days": 20, "max_unseen_days": 3}})
     assert params == (20, 3)
-    assert "COALESCE(j.last_seen_at, j.scraped_at)" in sql
+    assert "COALESCE(pj.last_seen_at, pj.found_at)" in sql
     assert freshness_clause({})[1] == (30, 7)
 
 
 def test_fresh_recent_job_is_a_candidate(cur):
     jid = _job(cur, "__fresh_ok", posted_days_ago=2, seen_days_ago=0)
-    assert jid in candidate_job_ids(cur)
+    assert jid in _candidates(cur)
 
 
 def test_job_posted_more_than_30_days_ago_is_hidden(cur):
     jid = _job(cur, "__old_post", posted_days_ago=40, seen_days_ago=0)
-    assert jid not in candidate_job_ids(cur)
+    assert jid not in _candidates(cur)
 
 
 def test_job_not_seen_for_a_week_is_hidden(cur):
     jid = _job(cur, "__not_seen", posted_days_ago=2, seen_days_ago=10)
-    assert jid not in candidate_job_ids(cur)
+    assert jid not in _candidates(cur)
 
 
 def test_job_without_posting_date_uses_download_date(cur):
     recent = _job(cur, "__nodate_recent", posted_days_ago=None, scraped_days_ago=3, seen_days_ago=0)
     stale = _job(cur, "__nodate_stale", posted_days_ago=None, scraped_days_ago=40, seen_days_ago=0)
-    ids = candidate_job_ids(cur)
+    ids = _candidates(cur)
     assert recent in ids
     assert stale not in ids
 
@@ -80,17 +98,18 @@ def test_job_without_posting_date_uses_download_date(cur):
 def test_skip_respects_cooldown(cur):
     recent_skip = _job(cur, "__skip_recent", posted_days_ago=1)
     old_skip = _job(cur, "__skip_old", posted_days_ago=1)
-    cur.execute("INSERT INTO feedback (job_id, was_skipped, rated_at) VALUES (%s, TRUE, now())", (recent_skip,))
-    cur.execute("INSERT INTO feedback (job_id, was_skipped, rated_at) VALUES (%s, TRUE, now() - interval '30 days')", (old_skip,))
-    ids = candidate_job_ids(cur)
+    pid = _pid(cur)
+    cur.execute("INSERT INTO feedback (job_id, profile_id, was_skipped, rated_at) VALUES (%s, %s, TRUE, now())", (recent_skip, pid))
+    cur.execute("INSERT INTO feedback (job_id, profile_id, was_skipped, rated_at) VALUES (%s, %s, TRUE, now() - interval '30 days')", (old_skip, pid))
+    ids = _candidates(cur)
     assert recent_skip not in ids   # ancora in cooldown
     assert old_skip in ids          # cooldown scaduto: ricompare
 
 
 def test_rated_job_is_never_a_candidate_again(cur):
     jid = _job(cur, "__rated", posted_days_ago=1)
-    cur.execute("INSERT INTO feedback (job_id, rating, rated_at) VALUES (%s, 4, now() - interval '60 days')", (jid,))
-    assert jid not in candidate_job_ids(cur)
+    cur.execute("INSERT INTO feedback (job_id, profile_id, rating, rated_at) VALUES (%s, %s, 4, now() - interval '60 days')", (jid, _pid(cur)))
+    assert jid not in _candidates(cur)
 
 
 def test_filter_stays_fast_on_20k_jobs(cur):
@@ -105,8 +124,13 @@ def test_filter_stays_fast_on_20k_jobs(cur):
         """,
         (VECTOR,),
     )
+    cur.execute(
+        "INSERT INTO profile_jobs (profile_id, job_id, found_at, last_seen_at) "
+        "SELECT %s, id, now(), now() FROM jobs WHERE external_id LIKE '__perf_%%'",
+        (_pid(cur),),
+    )
     start = time.perf_counter()
-    ids = candidate_job_ids(cur)
+    ids = _candidates(cur)
     elapsed = time.perf_counter() - start
     print(f"\ncandidate_job_ids su 20k annunci: {elapsed * 1000:.0f} ms, {len(ids)} candidati")
     assert elapsed < 1.0

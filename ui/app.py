@@ -41,26 +41,21 @@ from ui.splash import ensure_ready
 ensure_ready()
 
 
-def _has_profile() -> bool:
-    # Niente cache_data: la guardia deve riflettere lo stato reale del DB
-    # (es. subito dopo il completamento dell'onboarding nella stessa sessione).
-    try:
-        from db.connection import get_connection
-        conn = get_connection()
-        with conn.cursor() as cur:
-            cur.execute("SELECT id FROM user_profile LIMIT 1")
-            row = cur.fetchone()
-        conn.close()
-        return row is not None
-    except Exception:
-        return False
+# ─── accesso: profilo richiesto prima di qualsiasi pagina ─────────────────────
+# 1. nessun profilo nel DB  → wizard per crearne uno
+# 2. profili esistenti, nessuna selezione in questa sessione → schermata di selezione
+# 3. profilo selezionato → app normale, con il profilo attivo in sidebar
+from db.profiles import list_profiles, get_active_profile, clear_active_profile
+from ui.profile_gate import render_gate
 
-
-# ─── onboarding guard ─────────────────────────────────────────────────────────
-# Senza profilo l'unica schermata è il wizard; la nav viene attivata solo dopo.
-if not _has_profile():
+if not list_profiles() or st.session_state.get("creating_profile"):
     from onboarding.wizard import run as run_onboarding
     run_onboarding()
+    st.stop()
+
+active_profile = get_active_profile()
+if active_profile is None:
+    render_gate()
     st.stop()
 
 # ─── navigation ───────────────────────────────────────────────────────────────
@@ -81,6 +76,11 @@ nav = st.navigation(
 with st.sidebar:
     st.title("🔍 Junto")
     st.caption("Job Search Agent")
+    st.divider()
+    st.markdown(f"**Profilo:** {active_profile.name}")
+    if st.button("🔁 Cambia profilo", use_container_width=True, key="switch_profile_btn"):
+        clear_active_profile()
+        st.rerun()
 
 # Il refresh degli annunci sta nella pagina Daily Digest (dove ha effetto).
 nav.run()

@@ -88,12 +88,12 @@ def _enrich_status() -> None:
 # ─── helpers DB ──────────────────────────────────────────────────────────────
 
 def _get_profile():
-    conn = get_connection()
-    with conn.cursor() as cur:
-        cur.execute("SELECT id, model_phase, profile_text, onboarding_answers FROM user_profile LIMIT 1")
-        row = cur.fetchone()
-    conn.close()
-    return row  # (id, model_phase, profile_text, onboarding_answers)
+    """Profilo attivo della sessione: (id, model_phase, profile_text, onboarding_answers) oppure None."""
+    from db.profiles import get_active_profile
+    profile = get_active_profile()
+    if profile is None:
+        return None
+    return (profile.id, profile.model_phase, profile.profile_text, profile.onboarding_answers)
 
 
 def _load_jobs(job_ids: list[int]) -> list[dict]:
@@ -146,7 +146,7 @@ def _load_profile_skills(onboarding_answers: dict) -> list[str]:
     return [s.strip() for s in str(raw).split(",") if s.strip()]
 
 
-def _snapshot_feedback(job_id: int) -> dict | None:
+def _snapshot_feedback(job_id: int, profile_id: int) -> dict | None:
     """Stato attuale della riga feedback, da ripristinare se l'utente annulla il voto."""
     conn = get_connection()
     try:
@@ -156,9 +156,9 @@ def _snapshot_feedback(job_id: int) -> dict | None:
                 SELECT rating, was_bookmarked, was_skipped, was_opened, rated_at,
                        like_reason, like_reason_embedding,
                        dislike_reason, dislike_reason_embedding, session_id
-                FROM feedback WHERE job_id = %s
+                FROM feedback WHERE job_id = %s AND profile_id = %s
                 """,
-                (job_id,),
+                (job_id, profile_id),
             )
             row = cur.fetchone()
             cols = [d[0] for d in cur.description]
@@ -173,12 +173,12 @@ def _snapshot_feedback(job_id: int) -> dict | None:
     return snap
 
 
-def _restore_feedback(job_id: int, snap: dict | None, session_id: int, was_new_rating: bool) -> None:
+def _restore_feedback(job_id: int, profile_id: int, snap: dict | None, session_id: int, was_new_rating: bool) -> None:
     conn = get_connection()
     try:
         with conn.cursor() as cur:
             if snap is None:
-                cur.execute("DELETE FROM feedback WHERE job_id = %s", (job_id,))
+                cur.execute("DELETE FROM feedback WHERE job_id = %s AND profile_id = %s", (job_id, profile_id))
             else:
                 cur.execute(
                     """
@@ -186,12 +186,12 @@ def _restore_feedback(job_id: int, snap: dict | None, session_id: int, was_new_r
                         was_opened = %s, rated_at = %s, like_reason = %s,
                         like_reason_embedding = %s, dislike_reason = %s,
                         dislike_reason_embedding = %s
-                    WHERE job_id = %s
+                    WHERE job_id = %s AND profile_id = %s
                     """,
                     (snap["rating"], snap["was_bookmarked"], snap["was_skipped"],
                      snap["was_opened"], snap["rated_at"], snap["like_reason"],
                      snap["like_reason_embedding"], snap["dislike_reason"],
-                     snap["dislike_reason_embedding"], job_id),
+                     snap["dislike_reason_embedding"], job_id, profile_id),
                 )
             if was_new_rating:
                 cur.execute(
@@ -219,7 +219,7 @@ def _save_rating(job_id: int, rating: int, session_id: int, profile_id: int,
     conn = get_connection()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT rating FROM feedback WHERE job_id = %s", (job_id,))
+            cur.execute("SELECT rating FROM feedback WHERE job_id = %s AND profile_id = %s", (job_id, profile_id))
             prev = cur.fetchone()
             is_new = prev is None or prev[0] is None
             cur.execute(
@@ -228,7 +228,7 @@ def _save_rating(job_id: int, rating: int, session_id: int, profile_id: int,
                                       like_reason, like_reason_embedding,
                                       dislike_reason, dislike_reason_embedding)
                 VALUES (%s, %s, %s, TRUE, %s, %s, %s, %s, %s)
-                ON CONFLICT (job_id) DO UPDATE SET rating = EXCLUDED.rating,
+                ON CONFLICT (profile_id, job_id) DO UPDATE SET rating = EXCLUDED.rating,
                     rated_at = now(),
                     like_reason = EXCLUDED.like_reason,
                     like_reason_embedding = EXCLUDED.like_reason_embedding,
@@ -262,7 +262,7 @@ def _save_bookmark(job_id: int, session_id: int, profile_id: int) -> None:
                 """
                 INSERT INTO feedback (job_id, profile_id, was_bookmarked, session_id)
                 VALUES (%s, %s, TRUE, %s)
-                ON CONFLICT (job_id) DO UPDATE SET was_bookmarked = TRUE
+                ON CONFLICT (profile_id, job_id) DO UPDATE SET was_bookmarked = TRUE
                 """,
                 (job_id, profile_id, session_id),
             )
@@ -284,7 +284,7 @@ def _save_skip(job_id: int, profile_id: int) -> None:
                 """
                 INSERT INTO feedback (job_id, profile_id, was_skipped, rated_at)
                 VALUES (%s, %s, TRUE, now())
-                ON CONFLICT (job_id) DO UPDATE SET was_skipped = TRUE, rated_at = now()
+                ON CONFLICT (profile_id, job_id) DO UPDATE SET was_skipped = TRUE, rated_at = now()
                 """,
                 (job_id, profile_id),
             )
@@ -325,27 +325,27 @@ def _get_or_create_session(profile_id: int, model_phase: str, n_jobs: int) -> in
     return session_id
 
 
-def _count_today_ratings() -> dict:
+def _count_today_ratings(profile_id: int) -> dict:
     conn = get_connection()
     with conn.cursor() as cur:
         cur.execute(
             """
             SELECT rating, COUNT(*) FROM feedback
-            WHERE rated_at::date = %s AND rating IS NOT NULL
+            WHERE profile_id = %s AND rated_at::date = %s AND rating IS NOT NULL
             GROUP BY rating
             """,
-            (date.today(),),
+            (profile_id, date.today()),
         )
         rows = cur.fetchall()
     conn.close()
     return {int(r[0]): int(r[1]) for r in rows}
 
 
-def _get_last_refresh_time() -> datetime | None:
-    """Timestamp dell'ultimo scraping andato a buon fine."""
+def _get_last_refresh_time(profile_id: int) -> datetime | None:
+    """Ultimo scraping andato a buon fine per questo profilo (dal suo archivio annunci)."""
     conn = get_connection()
     with conn.cursor() as cur:
-        cur.execute("SELECT MAX(scraped_at) FROM jobs")
+        cur.execute("SELECT MAX(last_seen_at) FROM profile_jobs WHERE profile_id = %s", (profile_id,))
         row = cur.fetchone()
     conn.close()
     if row and row[0]:
@@ -372,6 +372,7 @@ def _refresh_jobs(profile_id: int, profile_text: str, onboarding_answers: dict, 
         hours_old=scraping.get("hours_old", 48),
         sites=sources,
         progress_cb=status.write,
+        profile_id=profile_id,
     )
 
     enrichment_cfg = cfg.get("enrichment", {})
@@ -387,7 +388,7 @@ def _refresh_jobs(profile_id: int, profile_text: str, onboarding_answers: dict, 
 
 def _handle_refresh_button(profile_id: int, profile_text: str, onboarding_answers: dict, cfg: dict) -> None:
     """Controlla il limite di frequenza, poi esegue il refresh mostrando l'avanzamento."""
-    last_refresh = _get_last_refresh_time()
+    last_refresh = _get_last_refresh_time(profile_id)
     min_interval = cfg.get("scraping", {}).get("min_refresh_interval_hours", 6)
 
     if last_refresh:
@@ -451,7 +452,7 @@ def _handle_pending_actions(profile_id: int, session_id: int) -> None:
     if st.session_state.pop("pending_undo", False):
         last = st.session_state.pop("last_action", None)
         if last:
-            _restore_feedback(last["job_id"], last["snap"], last["session_id"], last["is_new_rating"])
+            _restore_feedback(last["job_id"], profile_id, last["snap"], last["session_id"], last["is_new_rating"])
             if last["kind"] == "rating":
                 update_profile_embedding(profile_id)
             st.session_state.digest_index = last["index_before"]
@@ -460,7 +461,7 @@ def _handle_pending_actions(profile_id: int, session_id: int) -> None:
 
     if "pending_rating" in st.session_state:
         job_id, rating, like_reason, dislike_reason = st.session_state.pop("pending_rating")
-        snap = _snapshot_feedback(job_id)
+        snap = _snapshot_feedback(job_id, profile_id)
         is_new = _save_rating(job_id, rating, session_id, profile_id, like_reason, dislike_reason)
         update_profile_embedding(profile_id)
         st.session_state["last_action"] = {
@@ -474,7 +475,7 @@ def _handle_pending_actions(profile_id: int, session_id: int) -> None:
 
     if "pending_skip" in st.session_state:
         job_id = st.session_state.pop("pending_skip")
-        snap = _snapshot_feedback(job_id)
+        snap = _snapshot_feedback(job_id, profile_id)
         _save_skip(job_id, profile_id)
         st.session_state["last_action"] = {
             "kind": "skip", "job_id": job_id, "snap": snap,
@@ -526,7 +527,7 @@ def run() -> None:
     profile = _get_profile()
     if not profile:
         st.title("📋 Daily Digest")
-        st.warning("Nessun profilo trovato. Completa prima l'onboarding.")
+        st.warning("Nessun profilo selezionato. Scegline uno dalla sidebar.")
         return
 
     profile_id, model_phase, profile_text, onboarding_answers = profile
@@ -578,7 +579,7 @@ def run() -> None:
 
     idx: int = st.session_state.digest_index
     total = len(digest_ids)
-    today_ratings = _count_today_ratings()
+    today_ratings = _count_today_ratings(profile_id)
 
     # ── sidebar: distribuzione voti di oggi ───────────────────────────────────
     with st.sidebar:
@@ -599,7 +600,7 @@ def run() -> None:
     # ── digest completato ─────────────────────────────────────────────────────
     if idx >= total:
         st.success(f"Hai completato il digest di oggi: {total} annunci valutati o gestiti. 🎉")
-        ratings = _count_today_ratings()
+        ratings = _count_today_ratings(profile_id)
         if ratings:
             st.subheader("Voti di oggi")
             df = pd.DataFrame([{"voto": k, "annunci": v} for k, v in sorted(ratings.items())])

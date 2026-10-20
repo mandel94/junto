@@ -11,10 +11,11 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 from db.connection import get_connection
+from db.profiles import get_active_profile
 from ui.components.job_card import render_job_card
 
 
-def _load_bookmarked() -> list[dict]:
+def _load_bookmarked(profile_id: int) -> list[dict]:
     conn = get_connection()
     with conn.cursor() as cur:
         cur.execute(
@@ -26,9 +27,10 @@ def _load_bookmarked() -> list[dict]:
                    f.was_applied, f.rating
             FROM feedback f
             JOIN jobs j ON j.id = f.job_id
-            WHERE f.was_bookmarked = TRUE
+            WHERE f.profile_id = %s AND f.was_bookmarked = TRUE
             ORDER BY f.rated_at DESC
             """,
+            (profile_id,),
         )
         cols = [d[0] for d in cur.description]
         rows = [dict(zip(cols, r)) for r in cur.fetchall()]
@@ -36,25 +38,28 @@ def _load_bookmarked() -> list[dict]:
     return rows
 
 
-def _toggle_applied(job_id: int, current: bool) -> None:
+def _toggle_applied(job_id: int, profile_id: int, current: bool) -> None:
     conn = get_connection()
     with conn.cursor() as cur:
         cur.execute(
-            "UPDATE feedback SET was_applied = %s WHERE job_id = %s",
-            (not current, job_id),
+            "UPDATE feedback SET was_applied = %s WHERE job_id = %s AND profile_id = %s",
+            (not current, job_id, profile_id),
         )
     conn.commit()
     conn.close()
 
 
-def _remove_bookmark(job_id: int) -> None:
+def _remove_bookmark(job_id: int, profile_id: int) -> None:
     """Toglie il salvataggio. Se il job non era stato né valutato né rimandato, torna nel digest."""
     conn = get_connection()
     with conn.cursor() as cur:
-        cur.execute("UPDATE feedback SET was_bookmarked = FALSE WHERE job_id = %s", (job_id,))
         cur.execute(
-            "DELETE FROM feedback WHERE job_id = %s AND rating IS NULL AND NOT COALESCE(was_skipped, FALSE)",
-            (job_id,),
+            "UPDATE feedback SET was_bookmarked = FALSE WHERE job_id = %s AND profile_id = %s",
+            (job_id, profile_id),
+        )
+        cur.execute(
+            "DELETE FROM feedback WHERE job_id = %s AND profile_id = %s AND rating IS NULL AND NOT COALESCE(was_skipped, FALSE)",
+            (job_id, profile_id),
         )
     conn.commit()
     conn.close()
@@ -63,7 +68,12 @@ def _remove_bookmark(job_id: int) -> None:
 def run() -> None:
     st.title("🔖 Bookmarked")
 
-    jobs = _load_bookmarked()
+    profile = get_active_profile()
+    if profile is None:
+        st.info("Seleziona un profilo.")
+        return
+    profile_id = profile.id
+    jobs = _load_bookmarked(profile_id)
     if not jobs:
         st.info("Nessun job salvato. Premi 🔖 Salva durante il Daily Digest.")
         return
@@ -81,19 +91,19 @@ def run() -> None:
             if st.checkbox(
                 "Ho fatto domanda",
                 value=applied,
-                key=f"applied_{job_id}",
+                key=f"applied_{profile_id}_{job_id}",
             ):
                 if not applied:
-                    _toggle_applied(job_id, applied)
+                    _toggle_applied(job_id, profile_id, applied)
                     st.rerun()
             else:
                 if applied:
-                    _toggle_applied(job_id, applied)
+                    _toggle_applied(job_id, profile_id, applied)
                     st.rerun()
         with col_remove:
             if st.button("🗑 Rimuovi dai salvati", key=f"unbookmark_{job_id}",
                          help="Toglie il salvataggio. Non registra alcun voto."):
-                _remove_bookmark(job_id)
+                _remove_bookmark(job_id, profile_id)
                 st.rerun()
 
         if applied:
