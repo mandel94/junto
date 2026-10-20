@@ -24,7 +24,7 @@ Agente open source, single-user, zero-cost, self-hosted per la ricerca e il rank
 | **Embedding** | `sentence-transformers` — `intfloat/multilingual-e5-base` | 768 dimensioni, multilingue |
 | **Vector DB** | PostgreSQL + pgvector | In **Docker Desktop** |
 | **Ranking** | Rocchio → LightGBM | Upgrade automatico a ≥ 30 feedback |
-| **UI** | Streamlit | Browser-based, localhost:8501 |
+| **UI** | Streamlit | Browser-based, localhost:8520 |
 | **Infrastructure** | **Windows 10/11 local machine** | Min 8 GB RAM, 16 GB recommended |
 
 ---
@@ -175,7 +175,7 @@ streamlit run ui/app.py
 
 # Output atteso:
 #   Watching for file changes...
-#   URL: http://localhost:8501
+#   URL: http://localhost:8520
 #
 # Il browser si apre automaticamente
 ```
@@ -200,7 +200,7 @@ docker compose up -d
 # 3. Avvia l'app
 streamlit run ui/app.py
 
-# 4. Nel browser (http://localhost:8501):
+# 4. Nel browser (http://localhost:8520):
 #    - Premi "🔄 Aggiorna job" nella sidebar (facoltativo, se vuoi nuovi annunci)
 #    - Seleziona "Daily Digest" e valuta 20 job con 1–5
 #    - Quando finisci, puoi passare a "Storico", "Bookmarked", "Stats"
@@ -296,7 +296,7 @@ ollama:
 
 server:
   host: "localhost"             # o "0.0.0.0" per accesso da LAN
-  port: 8501
+  port: 8520
 ```
 
 Salva le modifiche e riavvia Streamlit.
@@ -315,7 +315,7 @@ ipconfig
 # 2. Avvia Streamlit su tutte le interfacce
 streamlit run ui/app.py --server.address 0.0.0.0
 
-# 3. Dal telefono, visita: http://192.168.1.42:8501
+# 3. Dal telefono, visita: http://192.168.1.42:8520
 ```
 
 ---

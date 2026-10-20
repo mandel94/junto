@@ -13,6 +13,8 @@ CREATE TABLE user_profile (
     profile_embedding   vector(768),
     model_phase         VARCHAR(20) DEFAULT 'rocchio',  -- 'rocchio' | 'lgbm'
     name                TEXT,                           -- nome del profilo
+    last_active_at      TIMESTAMP,                      -- ultima selezione del profilo
+    last_refreshed_at   TIMESTAMP,                      -- ultimo scraping completato
     created_at          TIMESTAMP DEFAULT now(),
     updated_at          TIMESTAMP DEFAULT now()
 );

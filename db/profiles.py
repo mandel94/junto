@@ -6,6 +6,7 @@ i propri voti (feedback.profile_id), le proprie sessioni e il proprio modello.
 Il profilo attivo vive in st.session_state["profile_id"]: è la "sessione di login".
 """
 from dataclasses import dataclass
+from datetime import datetime
 
 import streamlit as st
 
@@ -63,6 +64,7 @@ def get_active_profile() -> Profile | None:
 
 def set_active_profile(profile_id: int) -> None:
     st.session_state[ACTIVE_KEY] = profile_id
+    touch_active(profile_id)
     # Stato di pagina legato al profilo precedente: si ricostruisce da zero
     for key in ["digest_ids", "digest_index", "digest_session_id", "digest_scores",
                 "prefetch_buffer", "last_action", "profile_skills"]:
@@ -110,5 +112,67 @@ def delete_profile(profile_id: int) -> None:
         with conn.cursor() as cur:
             cur.execute("DELETE FROM user_profile WHERE id = %s", (profile_id,))
         conn.commit()
+    finally:
+        conn.close()
+
+
+def touch_active(profile_id: int) -> None:
+    """Registra che il profilo è stato selezionato adesso (il cron lo considera attivo)."""
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE user_profile SET last_active_at = now() WHERE id = %s", (profile_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def mark_refreshed(profile_id: int) -> None:
+    """Registra uno scraping completato per il profilo (base del limite di frequenza)."""
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE user_profile SET last_refreshed_at = now() WHERE id = %s", (profile_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_last_refreshed(profile_id: int):
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT last_refreshed_at FROM user_profile WHERE id = %s", (profile_id,))
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    return row[0] if row else None
+
+
+def active_profiles(days: int) -> list[tuple]:
+    """(id, name, profile_text, onboarding_answers) dei profili selezionati negli ultimi `days` giorni."""
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, name, profile_text, onboarding_answers FROM user_profile
+                WHERE last_active_at >= now() - make_interval(days => %s)
+                ORDER BY id
+                """,
+                (days,),
+            )
+            return cur.fetchall()
+    finally:
+        conn.close()
+
+
+def db_now() -> datetime:
+    """Ora del database (naive). Usarla per confrontare timestamp salvati nel DB: il DB lavora in UTC."""
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT now()::timestamp")
+            return cur.fetchone()[0]
     finally:
         conn.close()

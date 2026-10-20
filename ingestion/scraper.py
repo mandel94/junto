@@ -137,6 +137,10 @@ def scrape_and_store(
         new = _upsert_jobs(conn, df, profile_id)
         total_new += new
         logger.info("Inserted %d new jobs from query '%s' (total so far: %d)", new, query, total_new)
+        # Streaming: embedding subito dopo ogni query, così i nuovi annunci sono
+        # candidati nel digest mentre le altre query sono ancora in corso.
+        _progress(f"Calcolo gli embedding di «{query}»…")
+        _embed_new_jobs(conn)
 
     if dry_run:
         logger.info("Dry-run completed: no jobs inserted (raw data saved in data/raw/)")

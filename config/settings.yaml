@@ -30,6 +30,7 @@ scraping:
   results_per_query: 50
   hours_old: 720                  # 30 giorni: serve a riscontrare anche annunci più vecchi (vedi freshness)
   min_refresh_interval_hours: 6
+  active_profile_days: 14        # cron: ingestion solo per i profili selezionati negli ultimi N giorni
   dry_run: False                  # se true, chiama JobSpy ma non scrive nel DB
   save_raw_dataframes: true       # esporta ogni DataFrame in data/raw/ come Parquet
 

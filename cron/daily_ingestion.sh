@@ -29,7 +29,6 @@ import logging
 logger = logging.getLogger(__name__)
 logger.info("Daily ingestion job started")
 
-from db.connection import get_connection
 from ingestion.query_generator import generate_queries
 from ingestion.scraper import scrape_and_store
 from enrichment.heuristic import tag_unprocessed_jobs
@@ -39,20 +38,18 @@ import json
 
 cfg = load_settings()
 scraping_cfg = cfg.get("scraping", {})
+active_days = int(scraping_cfg.get("active_profile_days", 14))
 sites = scraping_cfg.get("sources", ["linkedin", "indeed", "glassdoor"])
 results_per_query = scraping_cfg.get("results_per_query", 50)
 hours_old = scraping_cfg.get("hours_old", 720)
 max_llm_jobs = cfg.get("enrichment", {}).get("max_llm_jobs", 40)
 
-# Tutti i profili: ogni profilo ha le sue query e il suo archivio di annunci
-conn = get_connection()
-with conn.cursor() as cur:
-    cur.execute("SELECT id, name, profile_text, onboarding_answers FROM user_profile ORDER BY id")
-    profiles = cur.fetchall()
-conn.close()
+# Solo i profili selezionati negli ultimi N giorni (gli altri si aggiornano alla selezione)
+from db.profiles import active_profiles, mark_refreshed
+profiles = active_profiles(active_days)
 
 if not profiles:
-    logger.warning("No profile found. Skipping ingestion.")
+    logger.warning("No active profile in the last %d days. Skipping ingestion.", active_days)
     sys.exit(0)
 
 for profile_id, name, profile_text, answers in profiles:
@@ -67,6 +64,7 @@ for profile_id, name, profile_text, answers in profiles:
             sites=sites,
             profile_id=profile_id,
         )
+        mark_refreshed(profile_id)
         logger.info("Profile %d: %d new jobs", profile_id, new_jobs)
 
         raw_skills = answers.get("skills", "")

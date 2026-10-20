@@ -29,9 +29,8 @@ from ranking.rocchio import update_profile_embedding
 from ranking.selector import build_digest
 from ranking.scorer import get_scores
 from ui.components.job_card import render_job_card
-from ingestion.query_generator import generate_queries
-from ingestion.scraper import scrape_and_store
-from enrichment.heuristic import tag_unprocessed_jobs
+from ingestion.refresh import get_state as refresh_state, is_running, should_refresh, start_refresh
+from db.profiles import db_now, get_last_refreshed
 from enrichment.extractor import enrich_top_pool
 from enrichment.background import enrich_in_background, is_pending
 from enrichment.prefetch import PrefetchBuffer
@@ -341,88 +340,86 @@ def _count_today_ratings(profile_id: int) -> dict:
     return {int(r[0]): int(r[1]) for r in rows}
 
 
-def _get_last_refresh_time(profile_id: int) -> datetime | None:
-    """Ultimo scraping andato a buon fine per questo profilo (dal suo archivio annunci)."""
+# ─── refresh per profilo (in background) ─────────────────────────────────────
+
+def _has_candidates(profile_id: int) -> bool:
+    from ranking.scorer import candidate_job_ids
     conn = get_connection()
-    with conn.cursor() as cur:
-        cur.execute("SELECT MAX(last_seen_at) FROM profile_jobs WHERE profile_id = %s", (profile_id,))
-        row = cur.fetchone()
-    conn.close()
-    if row and row[0]:
-        return row[0]
-    return None
+    try:
+        with conn.cursor() as cur:
+            return len(candidate_job_ids(cur, profile_id)) > 0
+    finally:
+        conn.close()
 
 
-# ─── refresh ─────────────────────────────────────────────────────────────────
+def _digest_exhausted() -> bool:
+    """Digest già costruito e senza più annunci da valutare. Se non è ancora costruito, è False:
+    lo costruisce la run corrente (altrimenti il fragment ricaricherebbe la pagina all'infinito)."""
+    if "digest_ids" not in st.session_state:
+        return False
+    total = len(st.session_state.get("digest_ids", []) or [])
+    return total == 0 or st.session_state.get("digest_index", 0) >= total
 
-def _refresh_jobs(profile_id: int, profile_text: str, onboarding_answers: dict, cfg: dict, status) -> int:
+
+def _reset_digest_state() -> None:
+    for key in ["digest_ids", "digest_index", "digest_session_id", "digest_scores",
+                "prefetch_buffer", "last_action"]:
+        st.session_state.pop(key, None)
+
+
+@st.fragment(run_every=3)
+def _refresh_watch(profile_id: int) -> None:
     """
-    Scraping + embedding + tagging, con avanzamento scritto nel box `status`.
-    L'enrichment LLM NON blocca: parte in background (vedi _start_background_enrichment).
+    Mostra l'avanzamento dello scraping e aggiorna il digest in streaming:
+    se il digest è vuoto o finito e arrivano annunci, lo ricostruisce.
     """
-    scraping = cfg.get("scraping", {})
-    sources = scraping.get("sources", ["linkedin", "indeed", "glassdoor"])
-
-    status.write("Genero le query di ricerca dal tuo profilo…")
-    queries = generate_queries(profile_text, onboarding_answers)
-
-    new_count = scrape_and_store(
-        queries,
-        results_per_query=scraping.get("results_per_query", 50),
-        hours_old=scraping.get("hours_old", 48),
-        sites=sources,
-        progress_cb=status.write,
-        profile_id=profile_id,
-    )
-
-    enrichment_cfg = cfg.get("enrichment", {})
-    if enrichment_cfg.get("heuristic_enabled", True):
-        status.write("Analizzo le offerte (tag di seniority, skill, area)…")
-        tag_unprocessed_jobs(_load_profile_skills(onboarding_answers))
-    if enrichment_cfg.get("llm_enabled", True):
-        _start_background_enrichment(profile_id, enrichment_cfg.get("max_llm_jobs", 40))
-        status.write("I punti chiave verranno preparati in background.")
-
-    return new_count
+    state = refresh_state(profile_id)
+    if state is None:
+        return
+    if state["running"]:
+        st.info(f"🔎 {state['stage']}  ·  annunci trovati finora: {state['new_jobs']}")
+        if _digest_exhausted() and _has_candidates(profile_id):
+            _reset_digest_state()
+            st.rerun(scope="app")
+        return
+    # Scraping finito: una sola ricarica per ogni conclusione
+    if st.session_state.get("refresh_reloaded") != state["finished_at"]:
+        st.session_state["refresh_reloaded"] = state["finished_at"]
+        if state.get("error"):
+            st.error(f"Non sono riuscito ad aggiornare gli annunci: {state['error']}. "
+                     "Controlla che il database e Ollama siano attivi.")
+        else:
+            st.session_state["refresh_summary"] = state["new_jobs"]
+        if _digest_exhausted():
+            _reset_digest_state()
+            st.rerun(scope="app")
 
 
-def _handle_refresh_button(profile_id: int, profile_text: str, onboarding_answers: dict, cfg: dict) -> None:
-    """Controlla il limite di frequenza, poi esegue il refresh mostrando l'avanzamento."""
-    last_refresh = _get_last_refresh_time(profile_id)
-    min_interval = cfg.get("scraping", {}).get("min_refresh_interval_hours", 6)
+def _start_refresh_if_due(profile_id: int, profile_text: str, answers: dict, cfg: dict) -> None:
+    """All'apertura di un profilo: avvia lo scraping solo se è scaduto il limite di frequenza."""
+    state = refresh_state(profile_id)
+    recently_failed = bool(state and state.get("error") and not state["running"]
+                           and datetime.now() - state["finished_at"] < timedelta(minutes=10))
+    if recently_failed:
+        return                                  # evita un ciclo di errori ad ogni rerun
+    if should_refresh(profile_id, cfg):
+        start_refresh(profile_id, profile_text, answers, cfg)
 
-    if last_refresh:
-        now = datetime.now(timezone.utc) if last_refresh.tzinfo else datetime.now()
-        last_refresh_naive = last_refresh.replace(tzinfo=None) if last_refresh.tzinfo else last_refresh
-        time_since = now - last_refresh_naive
-        if time_since < timedelta(hours=min_interval):
-            remaining = timedelta(hours=min_interval) - time_since
-            minutes = int(remaining.total_seconds() // 60)
-            st.warning(
-                f"Hai già aggiornato gli annunci {int(time_since.total_seconds() // 3600)} h fa. "
-                f"Puoi aggiornarli di nuovo tra circa {minutes // 60} h {minutes % 60} min."
-            )
-            return
 
-    with st.status("Cerco nuovi annunci…", expanded=True) as status:
-        try:
-            new_count = _refresh_jobs(profile_id, profile_text, onboarding_answers, cfg, status)
-        except Exception as exc:
-            logger.error("Refresh failed", exc_info=True)
-            status.update(label="Aggiornamento non riuscito", state="error")
-            st.error(
-                f"Non sono riuscito ad aggiornare gli annunci: {exc}. "
-                "Controlla che Docker (database) e Ollama siano attivi, poi riprova."
-            )
-            return
-        status.update(label="Aggiornamento completato", state="complete")
-
-    if new_count and new_count > 0:
-        st.success(f"{new_count} nuovi annunci aggiunti al digest.")
-        for key in ["digest_ids", "digest_index", "digest_session_id", "prefetch_buffer", "last_action"]:
-            st.session_state.pop(key, None)
-    else:
-        st.info("Nessun nuovo annuncio trovato con le ricerche di oggi.")
+def _handle_refresh_button(profile_id: int, profile_text: str, answers: dict, cfg: dict) -> None:
+    """Pulsante manuale: rispetta il limite di frequenza per profilo."""
+    if is_running(profile_id):
+        st.info("Un aggiornamento è già in corso per questo profilo.")
+        return
+    if not should_refresh(profile_id, cfg):
+        last = get_last_refreshed(profile_id)
+        min_hours = float(cfg.get("scraping", {}).get("min_refresh_interval_hours", 6))
+        remaining = timedelta(hours=min_hours) - (db_now() - last)
+        minutes = max(int(remaining.total_seconds() // 60), 1)
+        st.warning(f"Gli annunci di questo profilo sono stati aggiornati da poco. "
+                   f"Puoi riaggiornarli tra circa {minutes // 60} h {minutes % 60} min.")
+        return
+    start_refresh(profile_id, profile_text, answers, cfg)
 
 
 def _ensure_keypoints_in_background(job: dict) -> dict:
@@ -507,10 +504,12 @@ def _render_refresh_header(profile_id, profile_text, onboarding_answers, cfg) ->
     with col_btn:
         st.write("")
         clicked = st.button("🔄 Cerca nuovi annunci", use_container_width=True, key="refresh_btn",
-                            help="Cerca nuovi annunci in base al tuo profilo (massimo una volta ogni 6 ore).")
-    # Fuori dalla colonna: il box di avanzamento deve avere tutta la larghezza della pagina
+                            help="Cerca nuovi annunci per questo profilo (al massimo una volta ogni 6 ore).")
+    # Fuori dalla colonna: il pannello di avanzamento deve avere tutta la larghezza
     if clicked:
         _handle_refresh_button(profile_id, profile_text, onboarding_answers, cfg)
+    if refresh_state(profile_id) is not None:
+        _refresh_watch(profile_id)
     if _ENRICH_STATE["running"]:
         _enrich_status()
 
@@ -533,6 +532,8 @@ def run() -> None:
     profile_id, model_phase, profile_text, onboarding_answers = profile
     cfg = load_settings()
 
+    # Scraping lazy: parte solo se il profilo non è stato aggiornato di recente
+    _start_refresh_if_due(profile_id, profile_text, onboarding_answers, cfg)
     _render_refresh_header(profile_id, profile_text, onboarding_answers, cfg)
 
     # Inizializza il digest per questa sessione
