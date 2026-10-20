@@ -12,6 +12,7 @@ CREATE TABLE user_profile (
     profile_text        TEXT NOT NULL,
     profile_embedding   vector(768),
     model_phase         VARCHAR(20) DEFAULT 'rocchio',  -- 'rocchio' | 'lgbm'
+    name                TEXT,                           -- nome del profilo
     created_at          TIMESTAMP DEFAULT now(),
     updated_at          TIMESTAMP DEFAULT now()
 );
@@ -59,6 +60,7 @@ CREATE TABLE feedback (
     was_skipped                 BOOLEAN DEFAULT FALSE,
     rated_at                    TIMESTAMP DEFAULT now(),
     session_id                  INTEGER,
+    profile_id                  INTEGER REFERENCES user_profile(id) ON DELETE CASCADE,
     like_reason                 TEXT,
     like_reason_embedding       vector(768),
     dislike_reason              TEXT,
@@ -66,6 +68,17 @@ CREATE TABLE feedback (
 );
 
 CREATE UNIQUE INDEX ON feedback (job_id);
+CREATE UNIQUE INDEX feedback_profile_job_idx ON feedback (profile_id, job_id);
+
+-- Appartenenza annuncio ↔ profilo: l'archivio annunci è condiviso, la visibilità no
+CREATE TABLE profile_jobs (
+    profile_id    INTEGER NOT NULL REFERENCES user_profile(id) ON DELETE CASCADE,
+    job_id        INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    found_at      TIMESTAMP NOT NULL DEFAULT now(),
+    last_seen_at  TIMESTAMP NOT NULL DEFAULT now(),
+    PRIMARY KEY (profile_id, job_id)
+);
+CREATE INDEX profile_jobs_job_idx ON profile_jobs (job_id);
 
 -- ─────────────────────────────────────────
 -- Sessioni di ranking (audit trail)
@@ -76,7 +89,8 @@ CREATE TABLE ranking_sessions (
     model_phase     VARCHAR(20),
     jobs_shown      INTEGER,
     jobs_rated      INTEGER DEFAULT 0,
-    profile_version TIMESTAMP
+    profile_version TIMESTAMP,
+    profile_id      INTEGER REFERENCES user_profile(id) ON DELETE CASCADE
 );
 
 -- ─────────────────────────────────────────
@@ -87,5 +101,6 @@ CREATE TABLE model_checkpoints (
     trained_at      TIMESTAMP DEFAULT now(),
     feedback_count  INTEGER,
     model_blob      BYTEA,
-    val_ndcg        FLOAT
+    val_ndcg        FLOAT,
+    profile_id      INTEGER REFERENCES user_profile(id) ON DELETE CASCADE
 );

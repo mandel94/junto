@@ -203,7 +203,8 @@ def _restore_feedback(job_id: int, snap: dict | None, session_id: int, was_new_r
         conn.close()
 
 
-def _save_rating(job_id: int, rating: int, session_id: int, like_reason: str = "", dislike_reason: str = "") -> bool:
+def _save_rating(job_id: int, rating: int, session_id: int, profile_id: int,
+                 like_reason: str = "", dislike_reason: str = "") -> bool:
     """Salva il voto. Restituisce True se è il primo voto per questo job."""
     logger.info("Saving rating: job_id=%d, rating=%d, session_id=%d", job_id, rating, session_id)
     from ingestion.embedder import embed_single
@@ -223,10 +224,10 @@ def _save_rating(job_id: int, rating: int, session_id: int, like_reason: str = "
             is_new = prev is None or prev[0] is None
             cur.execute(
                 """
-                INSERT INTO feedback (job_id, rating, was_opened, session_id,
+                INSERT INTO feedback (job_id, profile_id, rating, was_opened, session_id,
                                       like_reason, like_reason_embedding,
                                       dislike_reason, dislike_reason_embedding)
-                VALUES (%s, %s, TRUE, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, TRUE, %s, %s, %s, %s, %s)
                 ON CONFLICT (job_id) DO UPDATE SET rating = EXCLUDED.rating,
                     rated_at = now(),
                     like_reason = EXCLUDED.like_reason,
@@ -234,7 +235,7 @@ def _save_rating(job_id: int, rating: int, session_id: int, like_reason: str = "
                     dislike_reason = EXCLUDED.dislike_reason,
                     dislike_reason_embedding = EXCLUDED.dislike_reason_embedding
                 """,
-                (job_id, rating, session_id,
+                (job_id, profile_id, rating, session_id,
                  like_reason or None, like_emb,
                  dislike_reason or None, dislike_emb),
             )
@@ -252,18 +253,18 @@ def _save_rating(job_id: int, rating: int, session_id: int, like_reason: str = "
         conn.close()
 
 
-def _save_bookmark(job_id: int, session_id: int) -> None:
+def _save_bookmark(job_id: int, session_id: int, profile_id: int) -> None:
     logger.debug("Bookmarking job: job_id=%d", job_id)
     conn = get_connection()
     try:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                INSERT INTO feedback (job_id, was_bookmarked, session_id)
-                VALUES (%s, TRUE, %s)
+                INSERT INTO feedback (job_id, profile_id, was_bookmarked, session_id)
+                VALUES (%s, %s, TRUE, %s)
                 ON CONFLICT (job_id) DO UPDATE SET was_bookmarked = TRUE
                 """,
-                (job_id, session_id),
+                (job_id, profile_id, session_id),
             )
         conn.commit()
     except Exception:
@@ -273,7 +274,7 @@ def _save_bookmark(job_id: int, session_id: int) -> None:
         conn.close()
 
 
-def _save_skip(job_id: int) -> None:
+def _save_skip(job_id: int, profile_id: int) -> None:
     """'Rimanda': il job non compare per `skip_cooldown_days` giorni (vedi ranking/scorer.py)."""
     logger.debug("Postponing job: job_id=%d", job_id)
     conn = get_connection()
@@ -281,11 +282,11 @@ def _save_skip(job_id: int) -> None:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                INSERT INTO feedback (job_id, was_skipped, rated_at)
-                VALUES (%s, TRUE, now())
+                INSERT INTO feedback (job_id, profile_id, was_skipped, rated_at)
+                VALUES (%s, %s, TRUE, now())
                 ON CONFLICT (job_id) DO UPDATE SET was_skipped = TRUE, rated_at = now()
                 """,
-                (job_id,),
+                (job_id, profile_id),
             )
         conn.commit()
     except Exception:
@@ -299,8 +300,8 @@ def _get_or_create_session(profile_id: int, model_phase: str, n_jobs: int) -> in
     conn = get_connection()
     with conn.cursor() as cur:
         cur.execute(
-            "SELECT id FROM ranking_sessions WHERE session_date = %s LIMIT 1",
-            (date.today(),),
+            "SELECT id FROM ranking_sessions WHERE session_date = %s AND profile_id = %s LIMIT 1",
+            (date.today(), profile_id),
         )
         row = cur.fetchone()
         if row:
@@ -313,10 +314,10 @@ def _get_or_create_session(profile_id: int, model_phase: str, n_jobs: int) -> in
             pv = cur.fetchone()
             cur.execute(
                 """
-                INSERT INTO ranking_sessions (model_phase, jobs_shown, profile_version)
-                VALUES (%s, %s, %s) RETURNING id
+                INSERT INTO ranking_sessions (profile_id, model_phase, jobs_shown, profile_version)
+                VALUES (%s, %s, %s, %s) RETURNING id
                 """,
-                (model_phase, n_jobs, pv[0] if pv else None),
+                (profile_id, model_phase, n_jobs, pv[0] if pv else None),
             )
             session_id = cur.fetchone()[0]
     conn.commit()
@@ -460,7 +461,7 @@ def _handle_pending_actions(profile_id: int, session_id: int) -> None:
     if "pending_rating" in st.session_state:
         job_id, rating, like_reason, dislike_reason = st.session_state.pop("pending_rating")
         snap = _snapshot_feedback(job_id)
-        is_new = _save_rating(job_id, rating, session_id, like_reason, dislike_reason)
+        is_new = _save_rating(job_id, rating, session_id, profile_id, like_reason, dislike_reason)
         update_profile_embedding(profile_id)
         st.session_state["last_action"] = {
             "kind": "rating", "job_id": job_id, "snap": snap,
@@ -474,7 +475,7 @@ def _handle_pending_actions(profile_id: int, session_id: int) -> None:
     if "pending_skip" in st.session_state:
         job_id = st.session_state.pop("pending_skip")
         snap = _snapshot_feedback(job_id)
-        _save_skip(job_id)
+        _save_skip(job_id, profile_id)
         st.session_state["last_action"] = {
             "kind": "skip", "job_id": job_id, "snap": snap,
             "session_id": session_id, "is_new_rating": False,
@@ -486,7 +487,7 @@ def _handle_pending_actions(profile_id: int, session_id: int) -> None:
 
     if "pending_bookmark" in st.session_state:
         job_id = st.session_state.pop("pending_bookmark")
-        _save_bookmark(job_id, session_id)
+        _save_bookmark(job_id, session_id, profile_id)
         st.toast("Salvato nei bookmark 🔖 (lo trovi nella pagina Bookmarked)")
 
 
@@ -538,7 +539,13 @@ def run() -> None:
         if "profile_skills" not in st.session_state:
             st.session_state["profile_skills"] = _load_profile_skills(onboarding_answers)
         with st.spinner("Seleziono i job di oggi…"):
-            digest_ids = build_digest(profile_id)
+            dcfg = cfg.get("digest", {})
+            digest_ids = build_digest(
+                profile_id,
+                n=int(dcfg.get("n_jobs_per_session", 10)),
+                epsilon=float(dcfg.get("epsilon_exploration", 0.15)),
+                exploration_offset=int(dcfg.get("exploration_pool_offset", 50)),
+            )
             try:
                 scores = get_scores(profile_id)
             except Exception:

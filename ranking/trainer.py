@@ -101,8 +101,8 @@ def maybe_retrain(profile_id: int, min_feedback: int = 30) -> bool:
             model_blob = pickle.dumps(model)
             with conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO model_checkpoints (feedback_count, model_blob, val_ndcg) VALUES (%s, %s, %s)",
-                    (count, model_blob, ndcg),
+                    "INSERT INTO model_checkpoints (profile_id, feedback_count, model_blob, val_ndcg) VALUES (%s, %s, %s, %s)",
+                    (profile_id, count, model_blob, ndcg),
                 )
                 cur.execute(
                     "UPDATE user_profile SET model_phase = 'lgbm', updated_at = now() WHERE id = %s",

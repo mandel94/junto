@@ -1,5 +1,5 @@
 digest:
-  n_jobs_per_session: 20
+  n_jobs_per_session: 10         # annunci per digest (KPI: tempo medio per digest)
   epsilon_exploration: 0.15      # 15% job casuali per exploration
   exploration_pool_offset: 50    # prende i random a partire dal job #50 nel ranking
   skip_cooldown_days: 7          # "Rimanda": il job ricompare nel digest dopo N giorni
@@ -46,7 +46,7 @@ ollama:
 
 server:
   host: "localhost"
-  port: 8501
+  port: 8520
 
 prefetch:
   buffer_depth: 2             # lookahead buffer: how many not-yet-shown jobs stay enriched
