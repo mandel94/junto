@@ -11,11 +11,23 @@ logger = logging.getLogger(__name__)
 _model: SentenceTransformer | None = None
 
 
+MODEL_NAME = "intfloat/multilingual-e5-base"
+
+
 def _get_model() -> SentenceTransformer:
+    """
+    Carica il modello una sola volta per processo. Prima prova la cache locale: senza
+    rete il caricamento dura circa 5 s invece di 20-25 s, perché Hugging Face non viene
+    interrogato a ogni avvio. Se la cache manca, ripiega sul download normale.
+    """
     global _model
     if _model is None:
-        logger.info("Loading embedding model: intfloat/multilingual-e5-base")
-        _model = SentenceTransformer("intfloat/multilingual-e5-base")
+        logger.info("Loading embedding model: %s", MODEL_NAME)
+        try:
+            _model = SentenceTransformer(MODEL_NAME, local_files_only=True)
+        except OSError:
+            logger.info("Model not in local cache, downloading %s", MODEL_NAME)
+            _model = SentenceTransformer(MODEL_NAME)
         logger.debug("Embedding model loaded successfully")
     return _model
 

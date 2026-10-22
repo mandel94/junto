@@ -35,10 +35,9 @@ inject_theme_css()
 
 logger.info("Streamlit app started")
 
-# Splash "Sto scaldando i motori…": copre import pesanti e caricamento del modello,
-# una sola volta per processo (vedi ui/splash.py).
-from ui.splash import ensure_ready
-ensure_ready()
+# Splash breve, una volta per sessione del browser (vedi ui/splash.py).
+from ui.splash import show_splash
+show_splash()
 
 
 # ─── accesso: profilo richiesto prima di qualsiasi pagina ─────────────────────
