@@ -26,24 +26,6 @@ def test_refresh_older_than_limit_is_stale():
     assert refresh.is_stale(now - timedelta(hours=6), now, min_hours=6) is True
 
 
-def test_running_state_with_fresh_heartbeat_blocks_a_second_start(state_dir, monkeypatch):
-    refresh._write(901, running=True, stage="in corso")
-    launched = []
-    monkeypatch.setattr(refresh.subprocess, "Popen", lambda *a, **k: launched.append(a))
-    assert refresh.start_refresh(901) is False
-    assert launched == []
-
-
-def test_start_launches_one_worker_process(state_dir, monkeypatch):
-    launched = []
-    monkeypatch.setattr(refresh.subprocess, "Popen", lambda *a, **k: launched.append(a))
-    assert refresh.start_refresh(902) is True
-    assert refresh.is_running(902) is True
-    assert len(launched) == 1
-    assert "ingestion.refresh_worker" in launched[0][0]
-    assert "902" in launched[0][0]
-
-
 def test_stalled_worker_is_reported_as_interrupted(state_dir):
     long_ago = datetime.now() - timedelta(hours=1)
     refresh._write(903, running=True, stage="in corso")
@@ -67,11 +49,27 @@ def test_failure_is_written_to_state(state_dir, monkeypatch):
         raise RuntimeError("scraping giù")
 
     monkeypatch.setattr(qg, "generate_queries", _boom)
-    ok = refresh.run_refresh(904, "profilo di test", {"skills": "Python"}, {})
+    status = refresh.run_refresh(904, "profilo di test", {"skills": "Python"}, {})
     state = refresh.get_state(904)
-    assert ok is False
+    assert status == refresh.FAILED
     assert state["running"] is False
     assert "scraping giù" in state["error"]
+
+
+def test_preempted_scrape_is_not_marked_refreshed(state_dir, monkeypatch):
+    """Interrotto a metà: il profilo non risulta aggiornato, quindi verrà riscansionato."""
+    import ingestion.query_generator as qg
+    import ingestion.scraper as scraper
+
+    marked = []
+    monkeypatch.setattr(qg, "generate_queries", lambda *a, **k: ["data analyst"])
+    monkeypatch.setattr(scraper, "scrape_and_store", lambda *a, **k: 0)
+    monkeypatch.setattr(refresh, "mark_refreshed", lambda pid: marked.append(pid))
+
+    status = refresh.run_refresh(906, "profilo", {}, {}, should_stop=lambda: True)
+    assert status == refresh.PREEMPTED
+    assert marked == []
+    assert refresh.get_state(906)["running"] is False
 
 
 def test_should_refresh_respects_running_and_limit(state_dir, monkeypatch):

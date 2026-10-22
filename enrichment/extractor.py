@@ -125,12 +125,13 @@ def _store(conn, job_id: int, data: dict) -> None:
     conn.commit()
 
 
-def enrich_jobs(job_ids: list[int], progress_cb=None) -> dict[int, dict]:
+def enrich_jobs(job_ids: list[int], progress_cb=None, should_stop=None) -> dict[int, dict]:
     """
     Enrich the given jobs one at a time, skipping those already enriched.
     Returns {job_id: data} for every successful extraction. Failures are
     skipped silently (the card falls back to the raw description).
     progress_cb(done: int, total: int) è opzionale, per la barra di avanzamento in UI.
+    should_stop() è opzionale: se True, si ferma prima del prossimo annuncio.
     """
     cfg = _load_config()
     if not cfg.get("enrichment", {}).get("llm_enabled", True):
@@ -143,6 +144,9 @@ def enrich_jobs(job_ids: list[int], progress_cb=None) -> dict[int, dict]:
     conn = get_connection()
     try:
         for done, job in enumerate(pending, 1):
+            if should_stop and should_stop():
+                logger.info("Enrichment interrupted after %d of %d jobs", done - 1, len(pending))
+                break
             if progress_cb:
                 progress_cb(done - 1, len(pending))
             if not (job["description"] or "").strip():
@@ -152,14 +156,15 @@ def enrich_jobs(job_ids: list[int], progress_cb=None) -> dict[int, dict]:
                 _store(conn, job["id"], data)
                 results[job["id"]] = data
                 logger.info("Enriched job %d", job["id"])
-        if progress_cb:
-            progress_cb(len(pending), len(pending))
+        else:
+            if progress_cb:
+                progress_cb(len(pending), len(pending))
     finally:
         conn.close()
     return results
 
 
-def enrich_top_pool(profile_id: int, max_jobs: int, progress_cb=None) -> int:
+def enrich_top_pool(profile_id: int, max_jobs: int, progress_cb=None, should_stop=None) -> int:
     """
     Enrich the top-ranked candidate pool (jobs that could realistically
     reach the user soon). Only jobs still lacking enrichment are processed.
@@ -176,6 +181,6 @@ def enrich_top_pool(profile_id: int, max_jobs: int, progress_cb=None) -> int:
     ranked = sorted(scores.items(), key=lambda x: x[1], reverse=True)
     candidate_ids = [job_id for job_id, _ in ranked[:max_jobs]]
     logger.info("Enriching top pool: %d candidates (max %d)", len(candidate_ids), max_jobs)
-    results = enrich_jobs(candidate_ids, progress_cb=progress_cb)
+    results = enrich_jobs(candidate_ids, progress_cb=progress_cb, should_stop=should_stop)
     logger.info("Enriched %d jobs in the top pool", len(results))
     return len(results)

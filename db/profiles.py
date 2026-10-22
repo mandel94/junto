@@ -67,14 +67,14 @@ def set_active_profile(profile_id: int) -> None:
     touch_active(profile_id)
     # Stato di pagina legato al profilo precedente: si ricostruisce da zero
     for key in ["digest_ids", "digest_index", "digest_session_id", "digest_scores",
-                "prefetch_buffer", "last_action", "profile_skills"]:
+                "prefetch_buffer", "last_action", "profile_skills", "prep_requested"]:
         st.session_state.pop(key, None)
 
 
 def clear_active_profile() -> None:
     st.session_state.pop(ACTIVE_KEY, None)
     for key in ["digest_ids", "digest_index", "digest_session_id", "digest_scores",
-                "prefetch_buffer", "last_action", "profile_skills"]:
+                "prefetch_buffer", "last_action", "profile_skills", "prep_requested"]:
         st.session_state.pop(key, None)
 
 
@@ -150,7 +150,7 @@ def get_last_refreshed(profile_id: int):
 
 
 def active_profiles(days: int) -> list[tuple]:
-    """(id, name, profile_text, onboarding_answers) dei profili selezionati negli ultimi `days` giorni."""
+    """(id, name, profile_text, onboarding_answers) dei profili selezionati negli ultimi `days` giorni, dal più recente."""
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -158,7 +158,7 @@ def active_profiles(days: int) -> list[tuple]:
                 """
                 SELECT id, name, profile_text, onboarding_answers FROM user_profile
                 WHERE last_active_at >= now() - make_interval(days => %s)
-                ORDER BY id
+                ORDER BY last_active_at DESC
                 """,
                 (days,),
             )

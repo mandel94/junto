@@ -1,21 +1,18 @@
 """
-Aggiornamento degli annunci per profilo, in un processo separato.
+Stato e lavoro di preparazione per profilo.
 
-- Lo scraping gira nel processo `ingestion.refresh_worker`, non nel server Streamlit:
-  un crash delle librerie native non abbatte l'interfaccia.
 - Lo stato sta in un file JSON per profilo (data/refresh/profile_<id>.json), scritto in
   modo atomico. L'interfaccia lo legge a intervalli brevi.
-- Un profilo alla volta: se lo stato dice "in corso" con battito recente, non si riparte.
-- Streaming: lo scraper embedda dopo ogni query, quindi i nuovi annunci compaiono nel
-  digest mentre la ricerca continua.
+- Chi esegue il lavoro è il motore di preparazione (ingestion/prep_engine.py), in un
+  processo separato: un crash delle librerie native non abbatte l'interfaccia.
 - Limite di frequenza per profilo: un profilo aggiornato da meno di
   `scraping.min_refresh_interval_hours` non viene riscansionato.
+- Streaming: lo scraper embedda dopo ogni query, quindi i nuovi annunci compaiono nel
+  digest mentre la ricerca continua.
 """
 import json
 import logging
 import os
-import subprocess
-import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -26,8 +23,10 @@ logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parent.parent
 STATE_DIR = ROOT / "data" / "refresh"
-# Se il worker non scrive il battito per questo tempo, si considera interrotto.
+# Se il motore non scrive il battito per questo tempo, si considera interrotto.
 STALE_AFTER = timedelta(minutes=10)
+
+DONE, PREEMPTED, FAILED = "done", "preempted", "failed"
 
 
 def _state_path(profile_id: int) -> Path:
@@ -65,13 +64,13 @@ def _write(profile_id: int, **fields) -> None:
 
 
 def get_state(profile_id: int, now: datetime | None = None) -> dict | None:
-    """Stato del refresh del profilo, o None. Un 'in corso' senza battito recente diventa interrotto."""
+    """Stato della preparazione del profilo, o None. Un 'in corso' senza battito recente diventa interrotto."""
     state = _read(profile_id)
     if state is None:
         return None
     now = now or datetime.now()
     if state.get("running") and state.get("heartbeat") and now - state["heartbeat"] > STALE_AFTER:
-        state.update(running=False, error="il worker si è interrotto (nessun aggiornamento recente)",
+        state.update(running=False, error="il motore si è interrotto (nessun aggiornamento recente)",
                      stage="Aggiornamento non riuscito")
     return state
 
@@ -98,34 +97,16 @@ def should_refresh(profile_id: int, cfg: dict | None = None, now: datetime | Non
     return is_stale(get_last_refreshed(profile_id), now, min_hours)
 
 
-def start_refresh(profile_id: int, profile_text: str = "", answers: dict | None = None,
-                  cfg: dict | None = None) -> bool:
+def run_refresh(profile_id: int, profile_text: str, answers: dict, cfg: dict, *,
+                scrape: bool = True, should_stop=None) -> str:
     """
-    Avvia il worker del profilo in un processo separato. False se è già in corso.
-    `profile_text` e `answers` non servono più al worker (li rilegge dal DB): restano per compatibilità.
+    Lavoro di preparazione di un profilo. Chiamato dal motore.
+
+    - scrape=True: cerca nuovi annunci (query, scraping, tag, embedding).
+    - should_stop(): se True, si ferma al prossimo punto sicuro e restituisce PREEMPTED
+      (il profilo non risulta aggiornato, così il motore lo riprende più tardi).
+    Restituisce DONE, PREEMPTED o FAILED.
     """
-    if is_running(profile_id):
-        return False
-    STATE_DIR.mkdir(parents=True, exist_ok=True)
-    _write(profile_id, running=True, stage="Preparo la ricerca…", new_jobs=0, error=None,
-           started_at=db_now(), finished_at=None)
-
-    log_path = STATE_DIR / f"profile_{profile_id}.log"
-    flags = 0
-    if sys.platform == "win32":
-        flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
-    with open(log_path, "a", encoding="utf-8") as log:
-        subprocess.Popen(
-            [sys.executable, "-m", "ingestion.refresh_worker", str(profile_id)],
-            cwd=str(ROOT), stdout=log, stderr=subprocess.STDOUT,
-            creationflags=flags, close_fds=True,
-        )
-    logger.info("Refresh started for profile %d", profile_id)
-    return True
-
-
-def run_refresh(profile_id: int, profile_text: str, answers: dict, cfg: dict) -> bool:
-    """Lavoro vero del refresh. Chiamato dal worker. Restituisce True se è andato a buon fine."""
     from enrichment.extractor import enrich_top_pool
     from enrichment.heuristic import tag_unprocessed_jobs
     from ingestion.query_generator import generate_queries
@@ -133,46 +114,63 @@ def run_refresh(profile_id: int, profile_text: str, answers: dict, cfg: dict) ->
 
     scraping = cfg.get("scraping", {})
     enrichment = cfg.get("enrichment", {})
+    stop = should_stop or (lambda: False)
 
     def progress(msg: str) -> None:
         _write(profile_id, stage=msg)
 
+    def preempted() -> str:
+        _write(profile_id, running=False, stage="In pausa: un altro profilo ha la priorità",
+               finished_at=datetime.now())
+        logger.info("Profile %d preempted", profile_id)
+        return PREEMPTED
+
+    _write(profile_id, running=True, queued=False, new_jobs=0, error=None,
+           stage="Cerco nuovi annunci…" if scrape else "Preparo i punti chiave…",
+           started_at=db_now(), finished_at=None)
     try:
-        progress("Genero le query dal tuo profilo…")
-        queries = generate_queries(profile_text, answers)
+        new_jobs = 0
+        if scrape:
+            progress("Genero le query dal tuo profilo…")
+            queries = generate_queries(profile_text, answers)
+            new_jobs = scrape_and_store(
+                queries,
+                results_per_query=scraping.get("results_per_query", 50),
+                hours_old=scraping.get("hours_old", 720),
+                sites=scraping.get("sources", ["linkedin", "indeed", "glassdoor"]),
+                progress_cb=lambda msg: (progress(msg), _write(profile_id, new_jobs=_count_new(profile_id))),
+                profile_id=profile_id,
+                should_stop=stop,
+            )
+            _write(profile_id, new_jobs=new_jobs)
+            if stop():
+                return preempted()
 
-        new_jobs = scrape_and_store(
-            queries,
-            results_per_query=scraping.get("results_per_query", 50),
-            hours_old=scraping.get("hours_old", 720),
-            sites=scraping.get("sources", ["linkedin", "indeed", "glassdoor"]),
-            progress_cb=lambda msg: (progress(msg), _write(profile_id, new_jobs=_count_new(profile_id))),
-            profile_id=profile_id,
-        )
-        _write(profile_id, new_jobs=new_jobs)
+            if enrichment.get("heuristic_enabled", True):
+                progress("Analizzo le offerte (seniority, skill, area)…")
+                skills = answers.get("skills", "")
+                skill_list = ([s.strip() for s in skills.split(",") if s.strip()]
+                              if isinstance(skills, str) else list(skills or []))
+                tag_unprocessed_jobs(skill_list)
 
-        if enrichment.get("heuristic_enabled", True):
-            progress("Analizzo le offerte (seniority, skill, area)…")
-            skills = answers.get("skills", "")
-            skill_list = ([s.strip() for s in skills.split(",") if s.strip()]
-                          if isinstance(skills, str) else list(skills or []))
-            tag_unprocessed_jobs(skill_list)
-
-        mark_refreshed(profile_id)
+            mark_refreshed(profile_id)
 
         if enrichment.get("llm_enabled", True):
             progress("Preparo i punti chiave dei primi annunci…")
             enrich_top_pool(profile_id, enrichment.get("max_llm_jobs", 40),
-                            progress_cb=lambda done, total: _write(profile_id, stage=f"Punti chiave {done}/{total}"))
+                            progress_cb=lambda done, total: _write(profile_id, stage=f"Punti chiave {done}/{total}"),
+                            should_stop=stop)
+            if stop():
+                return preempted()
 
-        _write(profile_id, running=False, stage="Aggiornamento completato", finished_at=datetime.now())
-        logger.info("Profile %d refresh completed: %d new jobs", profile_id, new_jobs)
-        return True
+        _write(profile_id, running=False, stage="Pronto", finished_at=datetime.now())
+        logger.info("Profile %d prepared: %d new jobs", profile_id, new_jobs)
+        return DONE
     except Exception as exc:  # noqa: BLE001 - lo stato di errore deve arrivare alla UI
-        logger.error("Profile %d refresh failed", profile_id, exc_info=True)
+        logger.error("Profile %d preparation failed", profile_id, exc_info=True)
         _write(profile_id, running=False, error=str(exc), stage="Aggiornamento non riuscito",
                finished_at=datetime.now())
-        return False
+        return FAILED
 
 
 def _count_new(profile_id: int) -> int:

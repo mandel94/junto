@@ -13,7 +13,7 @@ import sys
 import logging
 import threading
 from pathlib import Path
-from datetime import datetime, timedelta, timezone, date
+from datetime import timedelta, timezone, date
 
 import pandas as pd
 import streamlit as st
@@ -29,7 +29,8 @@ from ranking.rocchio import update_profile_embedding
 from ranking.selector import build_digest
 from ranking.scorer import get_scores
 from ui.components.job_card import render_job_card
-from ingestion.refresh import get_state as refresh_state, is_running, should_refresh, start_refresh
+from ingestion.refresh import get_state as refresh_state, is_running, should_refresh
+from ingestion.prep_engine import request as request_preparation
 from db.profiles import db_now, get_last_refreshed
 from enrichment.extractor import enrich_top_pool
 from enrichment.background import enrich_in_background, is_pending
@@ -382,6 +383,9 @@ def _refresh_watch(profile_id: int) -> None:
             _reset_digest_state()
             st.rerun(scope="app")
         return
+    if state.get("queued"):
+        st.info(f"⏳ {state['stage']}")
+        return
     # Scraping finito: una sola ricarica per ogni conclusione
     if st.session_state.get("refresh_reloaded") != state["finished_at"]:
         st.session_state["refresh_reloaded"] = state["finished_at"]
@@ -395,18 +399,18 @@ def _refresh_watch(profile_id: int) -> None:
             st.rerun(scope="app")
 
 
-def _start_refresh_if_due(profile_id: int, profile_text: str, answers: dict, cfg: dict) -> None:
-    """All'apertura di un profilo: avvia lo scraping solo se è scaduto il limite di frequenza."""
-    state = refresh_state(profile_id)
-    recently_failed = bool(state and state.get("error") and not state["running"]
-                           and datetime.now() - state["finished_at"] < timedelta(minutes=10))
-    if recently_failed:
-        return                                  # evita un ciclo di errori ad ogni rerun
-    if should_refresh(profile_id, cfg):
-        start_refresh(profile_id, profile_text, answers, cfg)
+def _prepare_active_profile(profile_id: int) -> None:
+    """
+    Aprire un profilo lo porta in testa alla coda di preparazione. Una volta per selezione:
+    il motore decide da solo se serve cercare nuovi annunci (limite di frequenza).
+    """
+    if st.session_state.get("prep_requested") == profile_id:
+        return
+    st.session_state["prep_requested"] = profile_id
+    request_preparation([profile_id], priority=profile_id)
 
 
-def _handle_refresh_button(profile_id: int, profile_text: str, answers: dict, cfg: dict) -> None:
+def _handle_refresh_button(profile_id: int, cfg: dict) -> None:
     """Pulsante manuale: rispetta il limite di frequenza per profilo."""
     if is_running(profile_id):
         st.info("Un aggiornamento è già in corso per questo profilo.")
@@ -419,7 +423,7 @@ def _handle_refresh_button(profile_id: int, profile_text: str, answers: dict, cf
         st.warning(f"Gli annunci di questo profilo sono stati aggiornati da poco. "
                    f"Puoi riaggiornarli tra circa {minutes // 60} h {minutes % 60} min.")
         return
-    start_refresh(profile_id, profile_text, answers, cfg)
+    request_preparation([profile_id], priority=profile_id)
 
 
 def _ensure_keypoints_in_background(job: dict) -> dict:
@@ -507,7 +511,7 @@ def _render_refresh_header(profile_id, profile_text, onboarding_answers, cfg) ->
                             help="Cerca nuovi annunci per questo profilo (al massimo una volta ogni 6 ore).")
     # Fuori dalla colonna: il pannello di avanzamento deve avere tutta la larghezza
     if clicked:
-        _handle_refresh_button(profile_id, profile_text, onboarding_answers, cfg)
+        _handle_refresh_button(profile_id, cfg)
     if refresh_state(profile_id) is not None:
         _refresh_watch(profile_id)
     if _ENRICH_STATE["running"]:
@@ -532,8 +536,8 @@ def run() -> None:
     profile_id, model_phase, profile_text, onboarding_answers = profile
     cfg = load_settings()
 
-    # Scraping lazy: parte solo se il profilo non è stato aggiornato di recente
-    _start_refresh_if_due(profile_id, profile_text, onboarding_answers, cfg)
+    # Il motore prepara questo profilo per primo (vedi ingestion/prep_engine.py)
+    _prepare_active_profile(profile_id)
     _render_refresh_header(profile_id, profile_text, onboarding_answers, cfg)
 
     # Inizializza il digest per questa sessione

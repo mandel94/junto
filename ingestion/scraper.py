@@ -73,11 +73,14 @@ def scrape_and_store(
     progress_cb=None,
     *,
     profile_id: int,
+    should_stop=None,
 ) -> int:
     """
     Scrapa le query fornite e salva i nuovi annunci nel DB.
     Restituisce il numero di nuovi job inseriti (0 in dry_run).
     progress_cb(message: str) è opzionale e serve solo a mostrare l'avanzamento in UI.
+    should_stop() è opzionale: se restituisce True, lo scraping si ferma prima della query
+    successiva (le query già salvate restano nel DB).
     """
     if sites is None:
         sites = ["linkedin", "indeed", "glassdoor"]
@@ -99,6 +102,9 @@ def scrape_and_store(
     conn = None
 
     for i, query in enumerate(queries, 1):
+        if should_stop and should_stop():
+            logger.info("Scraping interrupted before query %d/%d", i, len(queries))
+            break
         logger.info("Scraping query %d/%d: '%s'", i, len(queries), query)
         _progress(f"Cerco annunci per «{query}» ({i}/{len(queries)})")
         try:
@@ -146,11 +152,12 @@ def scrape_and_store(
         logger.info("Dry-run completed: no jobs inserted (raw data saved in data/raw/)")
         return 0
 
-    logger.info("Starting embedding calculation for new jobs")
-    assert conn is not None
-    _progress("Calcolo gli embedding dei nuovi annunci…")
-    _embed_new_jobs(conn)
-    conn.close()
+    # conn è None se nessuna query ha prodotto annunci (o lo scraping è stato interrotto subito)
+    if conn is not None:
+        logger.info("Starting embedding calculation for new jobs")
+        _progress("Calcolo gli embedding dei nuovi annunci…")
+        _embed_new_jobs(conn)
+        conn.close()
     logger.info("scrape_and_store completed: %d total new jobs inserted", total_new)
     return total_new
 

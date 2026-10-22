@@ -39,6 +39,11 @@ logger.info("Streamlit app started")
 from ui.splash import show_splash
 show_splash()
 
+# Il motore di preparazione parte subito, prima della scelta del profilo: prepara i
+# profili attivi in ordine di ultimo uso (vedi ingestion/prep_engine.py).
+from ingestion.prep_engine import start_on_boot
+start_on_boot()
+
 
 # ─── accesso: profilo richiesto prima di qualsiasi pagina ─────────────────────
 # 1. nessun profilo nel DB  → wizard per crearne uno
