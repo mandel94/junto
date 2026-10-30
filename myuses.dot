@@ -1,0 +1,20 @@
+digraph G {
+    graph [rankdir=TB, ranksep=0.5, layout=dot, clusterrank="local"];
+    subgraph "cluster_G" {
+
+        graph [style="filled,rounded", fillcolor="#80808018", label=""];
+        "design_tokens" [label="design_tokens\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="0", tooltip="design_tokens\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py"];
+        subgraph "cluster_design_tokens" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="design_tokens"];
+            "design_tokens__SCORE_THRESHOLDS" [label="SCORE_THRESHOLDS\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py:45)", style="filled", fillcolor="#feccccb2", fontcolor="#000000", group="0", tooltip="design_tokens.SCORE_THRESHOLDS\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py:45\nname in design_tokens"];
+            "design_tokens__TOKENS" [label="TOKENS\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py:19)", style="filled", fillcolor="#feccccb2", fontcolor="#000000", group="0", tooltip="design_tokens.TOKENS\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py:19\nname in design_tokens"];
+            "design_tokens___build_css" [label="_build_css\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py:114)", style="filled", fillcolor="#feccccb2", fontcolor="#000000", group="0", tooltip="design_tokens._build_css\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py:114\nfunction in design_tokens"];
+            "design_tokens__inject_theme_css" [label="inject_theme_css\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py:126)", style="filled", fillcolor="#feccccb2", fontcolor="#000000", group="0", tooltip="design_tokens.inject_theme_css\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py:126\nfunction in design_tokens"];
+            "design_tokens__score_variant" [label="score_variant\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py:131)", style="filled", fillcolor="#feccccb2", fontcolor="#000000", group="0", tooltip="design_tokens.score_variant\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py:131\nfunction in design_tokens"];
+        }
+    }
+        "design_tokens___build_css" -> "design_tokens__TOKENS" [style="solid",  color="#000000"];
+        "design_tokens__inject_theme_css" -> "design_tokens___build_css" [style="solid",  color="#000000"];
+        "design_tokens__score_variant" -> "design_tokens__SCORE_THRESHOLDS" [style="solid",  color="#000000"];
+    }

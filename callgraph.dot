@@ -1,0 +1,533 @@
+digraph G {
+    graph [rankdir=TB, ranksep=0.5, layout=dot, concentrate=true, clusterrank="local"];
+    subgraph "cluster_G" {
+
+        graph [style="filled,rounded", fillcolor="#80808018", label=""];
+        "db" [label="db\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\db\__init__.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="0", tooltip="db\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\db\__init__.py"];
+        "db__connection" [label="db.connection\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\db\connection.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="1", tooltip="db.connection\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\db\connection.py"];
+        "db__logging_config" [label="db.logging_config\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\db\logging_config.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="2", tooltip="db.logging_config\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\db\logging_config.py"];
+        "design_tokens" [label="design_tokens\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="3", tooltip="design_tokens\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py"];
+        "ingestion" [label="ingestion\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\__init__.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="4", tooltip="ingestion\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\__init__.py"];
+        "ingestion__embedder" [label="ingestion.embedder\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\embedder.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="5", tooltip="ingestion.embedder\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\embedder.py"];
+        "ingestion__query_generator" [label="ingestion.query_generator\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\query_generator.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="6", tooltip="ingestion.query_generator\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\query_generator.py"];
+        "ingestion__scraper" [label="ingestion.scraper\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="7", tooltip="ingestion.scraper\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py"];
+        "onboarding" [label="onboarding\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\onboarding\__init__.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="8", tooltip="onboarding\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\onboarding\__init__.py"];
+        "onboarding__wizard" [label="onboarding.wizard\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\onboarding\wizard.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="9", tooltip="onboarding.wizard\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\onboarding\wizard.py"];
+        "ranking" [label="ranking\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\__init__.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="10", tooltip="ranking\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\__init__.py"];
+        "ranking__rocchio" [label="ranking.rocchio\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\rocchio.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="11", tooltip="ranking.rocchio\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\rocchio.py"];
+        "ranking__scorer" [label="ranking.scorer\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\scorer.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="12", tooltip="ranking.scorer\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\scorer.py"];
+        "ranking__selector" [label="ranking.selector\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\selector.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="13", tooltip="ranking.selector\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\selector.py"];
+        "ranking__trainer" [label="ranking.trainer\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\trainer.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="14", tooltip="ranking.trainer\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\trainer.py"];
+        "tools__benchmark_gen_docs" [label="tools.benchmark_gen_docs\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\benchmark_gen_docs.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="15", tooltip="tools.benchmark_gen_docs\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\benchmark_gen_docs.py"];
+        "tools__gen_docs" [label="tools.gen_docs\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="16", tooltip="tools.gen_docs\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py"];
+        "ui" [label="ui\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\__init__.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="17", tooltip="ui\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\__init__.py"];
+        "ui__app" [label="ui.app\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\app.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="18", tooltip="ui.app\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\app.py"];
+        "ui__components" [label="ui.components\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\components\__init__.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="19", tooltip="ui.components\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\components\__init__.py"];
+        "ui__components__job_card" [label="ui.components.job_card\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\components\job_card.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="20", tooltip="ui.components.job_card\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\components\job_card.py"];
+        "ui__pages" [label="ui.pages\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\__init__.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="21", tooltip="ui.pages\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\__init__.py"];
+        "ui__pages__bookmarked" [label="ui.pages.bookmarked\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\bookmarked.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="22", tooltip="ui.pages.bookmarked\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\bookmarked.py"];
+        "ui__pages__digest" [label="ui.pages.digest\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="23", tooltip="ui.pages.digest\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py"];
+        "ui__pages__history" [label="ui.pages.history\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\history.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="24", tooltip="ui.pages.history\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\history.py"];
+        "ui__pages__profile" [label="ui.pages.profile\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\profile.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="25", tooltip="ui.pages.profile\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\profile.py"];
+        "ui__pages__stats" [label="ui.pages.stats\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\stats.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="26", tooltip="ui.pages.stats\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\stats.py"];
+        "utils__run_pyan" [label="utils.run_pyan\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py)", style="filled", fillcolor="#ffffffb2", fontcolor="#000000", group="27", tooltip="utils.run_pyan\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py"];
+        subgraph "cluster_db__connection" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="db.connection"];
+            "db__connection__get_connection" [label="get_connection\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\db\connection.py:9)", style="filled", fillcolor="#ffae99b2", fontcolor="#000000", group="1", tooltip="db.connection.get_connection\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\db\connection.py:9\nfunction in db.connection"];
+        }
+        subgraph "cluster_db__logging_config" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="db.logging_config"];
+            "db__logging_config__get_scraper_logger" [label="get_scraper_logger\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\db\logging_config.py:16)", style="filled", fillcolor="#ffc399b2", fontcolor="#000000", group="2", tooltip="db.logging_config.get_scraper_logger\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\db\logging_config.py:16\nfunction in db.logging_config"];
+            "db__logging_config__initialize_logging" [label="initialize_logging\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\db\logging_config.py:59)", style="filled", fillcolor="#ffc399b2", fontcolor="#000000", group="2", tooltip="db.logging_config.initialize_logging\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\db\logging_config.py:59\nfunction in db.logging_config"];
+        }
+        subgraph "cluster_design_tokens" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="design_tokens"];
+            "design_tokens__SCORE_THRESHOLDS" [label="SCORE_THRESHOLDS\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py:45)", style="filled", fillcolor="#feebccb2", fontcolor="#000000", group="3", tooltip="design_tokens.SCORE_THRESHOLDS\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py:45\nname in design_tokens"];
+            "design_tokens__TOKENS" [label="TOKENS\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py:19)", style="filled", fillcolor="#feebccb2", fontcolor="#000000", group="3", tooltip="design_tokens.TOKENS\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py:19\nname in design_tokens"];
+            "design_tokens___build_css" [label="_build_css\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py:114)", style="filled", fillcolor="#feebccb2", fontcolor="#000000", group="3", tooltip="design_tokens._build_css\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py:114\nfunction in design_tokens"];
+            "design_tokens__inject_theme_css" [label="inject_theme_css\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py:126)", style="filled", fillcolor="#feebccb2", fontcolor="#000000", group="3", tooltip="design_tokens.inject_theme_css\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py:126\nfunction in design_tokens"];
+            "design_tokens__score_variant" [label="score_variant\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py:131)", style="filled", fillcolor="#feebccb2", fontcolor="#000000", group="3", tooltip="design_tokens.score_variant\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\design_tokens.py:131\nfunction in design_tokens"];
+        }
+        subgraph "cluster_ingestion__embedder" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="ingestion.embedder"];
+            "ingestion__embedder___get_model" [label="_get_model\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\embedder.py:14)", style="filled", fillcolor="#fbff99b2", fontcolor="#000000", group="5", tooltip="ingestion.embedder._get_model\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\embedder.py:14\nfunction in ingestion.embedder"];
+            "ingestion__embedder__embed_single" [label="embed_single\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\embedder.py:32)", style="filled", fillcolor="#fbff99b2", fontcolor="#000000", group="5", tooltip="ingestion.embedder.embed_single\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\embedder.py:32\nfunction in ingestion.embedder"];
+            "ingestion__embedder__embed_texts" [label="embed_texts\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\embedder.py:23)", style="filled", fillcolor="#fbff99b2", fontcolor="#000000", group="5", tooltip="ingestion.embedder.embed_texts\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\embedder.py:23\nfunction in ingestion.embedder"];
+        }
+        subgraph "cluster_ingestion__query_generator" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="ingestion.query_generator"];
+            "ingestion__query_generator___fallback_queries" [label="_fallback_queries\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\query_generator.py:70)", style="filled", fillcolor="#e6ff99b2", fontcolor="#000000", group="6", tooltip="ingestion.query_generator._fallback_queries\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\query_generator.py:70\nfunction in ingestion.query_generator"];
+            "ingestion__query_generator___load_config" [label="_load_config\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\query_generator.py:15)", style="filled", fillcolor="#e6ff99b2", fontcolor="#000000", group="6", tooltip="ingestion.query_generator._load_config\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\query_generator.py:15\nfunction in ingestion.query_generator"];
+            "ingestion__query_generator__generate_queries" [label="generate_queries\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\query_generator.py:21)", style="filled", fillcolor="#e6ff99b2", fontcolor="#000000", group="6", tooltip="ingestion.query_generator.generate_queries\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\query_generator.py:21\nfunction in ingestion.query_generator"];
+        }
+        subgraph "cluster_ingestion__scraper" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="ingestion.scraper"];
+            "ingestion__scraper___RAW_DIR" [label="_RAW_DIR\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:25)", style="filled", fillcolor="#d1ff99b2", fontcolor="#000000", group="7", tooltip="ingestion.scraper._RAW_DIR\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:25\nname in ingestion.scraper"];
+            "ingestion__scraper___embed_new_jobs" [label="_embed_new_jobs\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:243)", style="filled", fillcolor="#d1ff99b2", fontcolor="#000000", group="7", tooltip="ingestion.scraper._embed_new_jobs\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:243\nfunction in ingestion.scraper"];
+            "ingestion__scraper___enrich_salary" [label="_enrich_salary\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:147)", style="filled", fillcolor="#d1ff99b2", fontcolor="#000000", group="7", tooltip="ingestion.scraper._enrich_salary\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:147\nfunction in ingestion.scraper"];
+            "ingestion__scraper___load_scraping_config" [label="_load_scraping_config\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:28)", style="filled", fillcolor="#d1ff99b2", fontcolor="#000000", group="7", tooltip="ingestion.scraper._load_scraping_config\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:28\nfunction in ingestion.scraper"];
+            "ingestion__scraper___log_sample_rows" [label="_log_sample_rows\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:33)", style="filled", fillcolor="#d1ff99b2", fontcolor="#000000", group="7", tooltip="ingestion.scraper._log_sample_rows\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:33\nfunction in ingestion.scraper"];
+            "ingestion__scraper___save_dataframe" [label="_save_dataframe\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:59)", style="filled", fillcolor="#d1ff99b2", fontcolor="#000000", group="7", tooltip="ingestion.scraper._save_dataframe\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:59\nfunction in ingestion.scraper"];
+            "ingestion__scraper___to_bool" [label="_to_bool\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:288)", style="filled", fillcolor="#d1ff99b2", fontcolor="#000000", group="7", tooltip="ingestion.scraper._to_bool\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:288\nfunction in ingestion.scraper"];
+            "ingestion__scraper___to_date" [label="_to_date\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:301)", style="filled", fillcolor="#d1ff99b2", fontcolor="#000000", group="7", tooltip="ingestion.scraper._to_date\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:301\nfunction in ingestion.scraper"];
+            "ingestion__scraper___to_float" [label="_to_float\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:294)", style="filled", fillcolor="#d1ff99b2", fontcolor="#000000", group="7", tooltip="ingestion.scraper._to_float\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:294\nfunction in ingestion.scraper"];
+            "ingestion__scraper___truncate" [label="_truncate\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:282)", style="filled", fillcolor="#d1ff99b2", fontcolor="#000000", group="7", tooltip="ingestion.scraper._truncate\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:282\nfunction in ingestion.scraper"];
+            "ingestion__scraper___upsert_jobs" [label="_upsert_jobs\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:168)", style="filled", fillcolor="#d1ff99b2", fontcolor="#000000", group="7", tooltip="ingestion.scraper._upsert_jobs\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:168\nfunction in ingestion.scraper"];
+            "ingestion__scraper__scrape_and_store" [label="scrape_and_store\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:68)", style="filled", fillcolor="#d1ff99b2", fontcolor="#000000", group="7", tooltip="ingestion.scraper.scrape_and_store\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ingestion\scraper.py:68\nfunction in ingestion.scraper"];
+        }
+        subgraph "cluster_onboarding__wizard" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="onboarding.wizard"];
+            "onboarding__wizard___save_to_db" [label="_save_to_db\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\onboarding\wizard.py:287)", style="filled", fillcolor="#a7ff99b2", fontcolor="#000000", group="9", tooltip="onboarding.wizard._save_to_db\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\onboarding\wizard.py:287\nfunction in onboarding.wizard"];
+            "onboarding__wizard___step_a" [label="_step_a\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\onboarding\wizard.py:71)", style="filled", fillcolor="#a7ff99b2", fontcolor="#000000", group="9", tooltip="onboarding.wizard._step_a\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\onboarding\wizard.py:71\nfunction in onboarding.wizard"];
+            "onboarding__wizard___step_b" [label="_step_b\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\onboarding\wizard.py:108)", style="filled", fillcolor="#a7ff99b2", fontcolor="#000000", group="9", tooltip="onboarding.wizard._step_b\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\onboarding\wizard.py:108\nfunction in onboarding.wizard"];
+            "onboarding__wizard___step_c" [label="_step_c\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\onboarding\wizard.py:142)", style="filled", fillcolor="#a7ff99b2", fontcolor="#000000", group="9", tooltip="onboarding.wizard._step_c\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\onboarding\wizard.py:142\nfunction in onboarding.wizard"];
+            "onboarding__wizard___step_d" [label="_step_d\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\onboarding\wizard.py:190)", style="filled", fillcolor="#a7ff99b2", fontcolor="#000000", group="9", tooltip="onboarding.wizard._step_d\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\onboarding\wizard.py:190\nfunction in onboarding.wizard"];
+            "onboarding__wizard___step_summary" [label="_step_summary\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\onboarding\wizard.py:220)", style="filled", fillcolor="#a7ff99b2", fontcolor="#000000", group="9", tooltip="onboarding.wizard._step_summary\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\onboarding\wizard.py:220\nfunction in onboarding.wizard"];
+            "onboarding__wizard___synthesize_profile" [label="_synthesize_profile\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\onboarding\wizard.py:250)", style="filled", fillcolor="#a7ff99b2", fontcolor="#000000", group="9", tooltip="onboarding.wizard._synthesize_profile\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\onboarding\wizard.py:250\nfunction in onboarding.wizard"];
+            "onboarding__wizard__run" [label="run\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\onboarding\wizard.py:43)", style="filled", fillcolor="#a7ff99b2", fontcolor="#000000", group="9", tooltip="onboarding.wizard.run\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\onboarding\wizard.py:43\nfunction in onboarding.wizard"];
+        }
+        subgraph "cluster_ranking__rocchio" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="ranking.rocchio"];
+            "ranking__rocchio__update_profile_embedding" [label="update_profile_embedding\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\rocchio.py:19)", style="filled", fillcolor="#99ffb5b2", fontcolor="#000000", group="11", tooltip="ranking.rocchio.update_profile_embedding\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\rocchio.py:19\nfunction in ranking.rocchio"];
+        }
+        subgraph "cluster_ranking__scorer" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="ranking.scorer"];
+            "ranking__scorer__SOURCE_MAP" [label="SOURCE_MAP\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\scorer.py:27)", style="filled", fillcolor="#99ffcab2", fontcolor="#000000", group="12", tooltip="ranking.scorer.SOURCE_MAP\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\scorer.py:27\nname in ranking.scorer"];
+            "ranking__scorer___cosine" [label="_cosine\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\scorer.py:185)", style="filled", fillcolor="#99ffcab2", fontcolor="#000000", group="12", tooltip="ranking.scorer._cosine\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\scorer.py:185\nfunction in ranking.scorer"];
+            "ranking__scorer___load_lgbm_blob" [label="_load_lgbm_blob\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\scorer.py:190)", style="filled", fillcolor="#99ffcab2", fontcolor="#000000", group="12", tooltip="ranking.scorer._load_lgbm_blob\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\scorer.py:190\nfunction in ranking.scorer"];
+            "ranking__scorer___score_lgbm" [label="_score_lgbm\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\scorer.py:117)", style="filled", fillcolor="#99ffcab2", fontcolor="#000000", group="12", tooltip="ranking.scorer._score_lgbm\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\scorer.py:117\nfunction in ranking.scorer"];
+            "ranking__scorer___score_rocchio" [label="_score_rocchio\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\scorer.py:97)", style="filled", fillcolor="#99ffcab2", fontcolor="#000000", group="12", tooltip="ranking.scorer._score_rocchio\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\scorer.py:97\nfunction in ranking.scorer"];
+            "ranking__scorer__get_scores" [label="get_scores\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\scorer.py:33)", style="filled", fillcolor="#99ffcab2", fontcolor="#000000", group="12", tooltip="ranking.scorer.get_scores\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\scorer.py:33\nfunction in ranking.scorer"];
+        }
+        subgraph "cluster_ranking__selector" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="ranking.selector"];
+            "ranking__selector__build_digest" [label="build_digest\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\selector.py:16)", style="filled", fillcolor="#99ffdfb2", fontcolor="#000000", group="13", tooltip="ranking.selector.build_digest\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\selector.py:16\nfunction in ranking.selector"];
+        }
+        subgraph "cluster_ranking__trainer" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="ranking.trainer"];
+            "ranking__trainer__RATING_TO_TARGET" [label="RATING_TO_TARGET\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\trainer.py:30)", style="filled", fillcolor="#99fff4b2", fontcolor="#000000", group="14", tooltip="ranking.trainer.RATING_TO_TARGET\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\trainer.py:30\nname in ranking.trainer"];
+            "ranking__trainer__SOURCE_MAP" [label="SOURCE_MAP\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\trainer.py:31)", style="filled", fillcolor="#99fff4b2", fontcolor="#000000", group="14", tooltip="ranking.trainer.SOURCE_MAP\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\trainer.py:31\nname in ranking.trainer"];
+            "ranking__trainer___build_features" [label="_build_features\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\trainer.py:129)", style="filled", fillcolor="#99fff4b2", fontcolor="#000000", group="14", tooltip="ranking.trainer._build_features\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\trainer.py:129\nfunction in ranking.trainer"];
+            "ranking__trainer___compute_ndcg" [label="_compute_ndcg\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\trainer.py:176)", style="filled", fillcolor="#99fff4b2", fontcolor="#000000", group="14", tooltip="ranking.trainer._compute_ndcg\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\trainer.py:176\nfunction in ranking.trainer"];
+            "ranking__trainer___cosine" [label="_cosine\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\trainer.py:171)", style="filled", fillcolor="#99fff4b2", fontcolor="#000000", group="14", tooltip="ranking.trainer._cosine\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\trainer.py:171\nfunction in ranking.trainer"];
+            "ranking__trainer__maybe_retrain" [label="maybe_retrain\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\trainer.py:34)", style="filled", fillcolor="#99fff4b2", fontcolor="#000000", group="14", tooltip="ranking.trainer.maybe_retrain\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ranking\trainer.py:34\nfunction in ranking.trainer"];
+        }
+        subgraph "cluster_tools__benchmark_gen_docs" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="tools.benchmark_gen_docs"];
+            "tools__benchmark_gen_docs__benchmark_single_module" [label="benchmark_single_module\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\benchmark_gen_docs.py:19)", style="filled", fillcolor="#99f4ffb2", fontcolor="#000000", group="15", tooltip="tools.benchmark_gen_docs.benchmark_single_module\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\benchmark_gen_docs.py:19\nfunction in tools.benchmark_gen_docs"];
+            "tools__benchmark_gen_docs__main" [label="main\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\benchmark_gen_docs.py:91)", style="filled", fillcolor="#99f4ffb2", fontcolor="#000000", group="15", tooltip="tools.benchmark_gen_docs.main\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\benchmark_gen_docs.py:91\nfunction in tools.benchmark_gen_docs"];
+            "tools__benchmark_gen_docs__recommend_timeout" [label="recommend_timeout\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\benchmark_gen_docs.py:53)", style="filled", fillcolor="#99f4ffb2", fontcolor="#000000", group="15", tooltip="tools.benchmark_gen_docs.recommend_timeout\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\benchmark_gen_docs.py:53\nfunction in tools.benchmark_gen_docs"];
+        }
+        subgraph "cluster_tools__gen_docs" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="tools.gen_docs"];
+            "tools__gen_docs__MODULES_TO_DOCUMENT" [label="MODULES_TO_DOCUMENT\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:79)", style="filled", fillcolor="#99dfffb2", fontcolor="#000000", group="16", tooltip="tools.gen_docs.MODULES_TO_DOCUMENT\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:79\nname in tools.gen_docs"];
+            "tools__gen_docs__ModuleExtractor" [label="ModuleExtractor\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:88)", style="filled", fillcolor="#99dfffb2", fontcolor="#000000", group="16", tooltip="tools.gen_docs.ModuleExtractor\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:88\nclass in tools.gen_docs"];
+            "tools__gen_docs__build_prompt" [label="build_prompt\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:239)", style="filled", fillcolor="#99dfffb2", fontcolor="#000000", group="16", tooltip="tools.gen_docs.build_prompt\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:239\nfunction in tools.gen_docs"];
+            "tools__gen_docs__check_ollama_health" [label="check_ollama_health\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:185)", style="filled", fillcolor="#99dfffb2", fontcolor="#000000", group="16", tooltip="tools.gen_docs.check_ollama_health\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:185\nfunction in tools.gen_docs"];
+            "tools__gen_docs__extract_module_structure" [label="extract_module_structure\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:166)", style="filled", fillcolor="#99dfffb2", fontcolor="#000000", group="16", tooltip="tools.gen_docs.extract_module_structure\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:166\nfunction in tools.gen_docs"];
+            "tools__gen_docs__generate_module_docs" [label="generate_module_docs\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:291)", style="filled", fillcolor="#99dfffb2", fontcolor="#000000", group="16", tooltip="tools.gen_docs.generate_module_docs\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:291\nfunction in tools.gen_docs"];
+            "tools__gen_docs__generate_with_ollama" [label="generate_with_ollama\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:199)", style="filled", fillcolor="#99dfffb2", fontcolor="#000000", group="16", tooltip="tools.gen_docs.generate_with_ollama\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:199\nfunction in tools.gen_docs"];
+            "tools__gen_docs__load_settings" [label="load_settings\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:58)", style="filled", fillcolor="#99dfffb2", fontcolor="#000000", group="16", tooltip="tools.gen_docs.load_settings\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:58\nfunction in tools.gen_docs"];
+            "tools__gen_docs__main" [label="main\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:361)", style="filled", fillcolor="#99dfffb2", fontcolor="#000000", group="16", tooltip="tools.gen_docs.main\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:361\nfunction in tools.gen_docs"];
+            "tools__gen_docs__requests" [label="requests\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:52)", style="filled", fillcolor="#99dfffb2", fontcolor="#000000", group="16", tooltip="tools.gen_docs.requests\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:52\nname in tools.gen_docs"];
+            "tools__gen_docs__yaml" [label="yaml\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:47)", style="filled", fillcolor="#99dfffb2", fontcolor="#000000", group="16", tooltip="tools.gen_docs.yaml\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:47\nname in tools.gen_docs"];
+            subgraph "cluster_tools__gen_docs__ModuleExtractor" {
+
+                graph [style="filled,rounded", fillcolor="#80808018", label="tools.gen_docs.ModuleExtractor"];
+                "tools__gen_docs__ModuleExtractor____init__" [label="__init__\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:91)", style="filled", fillcolor="#65cfffb2", fontcolor="#000000", group="16", tooltip="tools.gen_docs.ModuleExtractor.__init__\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:91\nmethod in tools.gen_docs.ModuleExtractor"];
+                "tools__gen_docs__ModuleExtractor__extract" [label="extract\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:155)", style="filled", fillcolor="#65cfffb2", fontcolor="#000000", group="16", tooltip="tools.gen_docs.ModuleExtractor.extract\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:155\nmethod in tools.gen_docs.ModuleExtractor"];
+                "tools__gen_docs__ModuleExtractor__visit_ClassDef" [label="visit_ClassDef\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:121)", style="filled", fillcolor="#65cfffb2", fontcolor="#000000", group="16", tooltip="tools.gen_docs.ModuleExtractor.visit_ClassDef\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:121\nmethod in tools.gen_docs.ModuleExtractor"];
+                "tools__gen_docs__ModuleExtractor__visit_FunctionDef" [label="visit_FunctionDef\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:141)", style="filled", fillcolor="#65cfffb2", fontcolor="#000000", group="16", tooltip="tools.gen_docs.ModuleExtractor.visit_FunctionDef\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:141\nmethod in tools.gen_docs.ModuleExtractor"];
+                "tools__gen_docs__ModuleExtractor__visit_Import" [label="visit_Import\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:114)", style="filled", fillcolor="#65cfffb2", fontcolor="#000000", group="16", tooltip="tools.gen_docs.ModuleExtractor.visit_Import\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:114\nmethod in tools.gen_docs.ModuleExtractor"];
+                "tools__gen_docs__ModuleExtractor__visit_ImportFrom" [label="visit_ImportFrom\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:105)", style="filled", fillcolor="#65cfffb2", fontcolor="#000000", group="16", tooltip="tools.gen_docs.ModuleExtractor.visit_ImportFrom\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:105\nmethod in tools.gen_docs.ModuleExtractor"];
+                "tools__gen_docs__ModuleExtractor__visit_Module" [label="visit_Module\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:98)", style="filled", fillcolor="#65cfffb2", fontcolor="#000000", group="16", tooltip="tools.gen_docs.ModuleExtractor.visit_Module\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\tools\gen_docs.py:98\nmethod in tools.gen_docs.ModuleExtractor"];
+            }
+        }
+        subgraph "cluster_ui__app" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="ui.app"];
+            "ui__app___has_profile" [label="_has_profile\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\app.py:36)", style="filled", fillcolor="#99b5ffb2", fontcolor="#000000", group="18", tooltip="ui.app._has_profile\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\app.py:36\nfunction in ui.app"];
+        }
+        subgraph "cluster_ui__components__job_card" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="ui.components.job_card"];
+            "ui__components__job_card___extract_skills" [label="_extract_skills\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\components\job_card.py:25)", style="filled", fillcolor="#7b65ffb2", fontcolor="#000000", group="20", tooltip="ui.components.job_card._extract_skills\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\components\job_card.py:25\nfunction in ui.components.job_card"];
+            "ui__components__job_card___score_pct" [label="_score_pct\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\components\job_card.py:68)", style="filled", fillcolor="#7b65ffb2", fontcolor="#000000", group="20", tooltip="ui.components.job_card._score_pct\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\components\job_card.py:68\nfunction in ui.components.job_card"];
+            "ui__components__job_card___work_mode_label" [label="_work_mode_label\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\components\job_card.py:56)", style="filled", fillcolor="#7b65ffb2", fontcolor="#000000", group="20", tooltip="ui.components.job_card._work_mode_label\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\components\job_card.py:56\nfunction in ui.components.job_card"];
+            "ui__components__job_card__render_job_card" [label="render_job_card\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\components\job_card.py:86)", style="filled", fillcolor="#7b65ffb2", fontcolor="#000000", group="20", tooltip="ui.components.job_card.render_job_card\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\components\job_card.py:86\nfunction in ui.components.job_card"];
+        }
+        subgraph "cluster_ui__pages__bookmarked" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="ui.pages.bookmarked"];
+            "ui__pages__bookmarked___load_bookmarked" [label="_load_bookmarked\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\bookmarked.py:17)", style="filled", fillcolor="#ba65ffb2", fontcolor="#000000", group="22", tooltip="ui.pages.bookmarked._load_bookmarked\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\bookmarked.py:17\nfunction in ui.pages.bookmarked"];
+            "ui__pages__bookmarked___toggle_applied" [label="_toggle_applied\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\bookmarked.py:38)", style="filled", fillcolor="#ba65ffb2", fontcolor="#000000", group="22", tooltip="ui.pages.bookmarked._toggle_applied\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\bookmarked.py:38\nfunction in ui.pages.bookmarked"];
+            "ui__pages__bookmarked__run" [label="run\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\bookmarked.py:49)", style="filled", fillcolor="#ba65ffb2", fontcolor="#000000", group="22", tooltip="ui.pages.bookmarked.run\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\bookmarked.py:49\nfunction in ui.pages.bookmarked"];
+        }
+        subgraph "cluster_ui__pages__digest" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="ui.pages.digest"];
+            "ui__pages__digest___count_today_ratings" [label="_count_today_ratings\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:182)", style="filled", fillcolor="#da65ffb2", fontcolor="#000000", group="23", tooltip="ui.pages.digest._count_today_ratings\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:182\nfunction in ui.pages.digest"];
+            "ui__pages__digest___enrich_with_score" [label="_enrich_with_score\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:69)", style="filled", fillcolor="#da65ffb2", fontcolor="#000000", group="23", tooltip="ui.pages.digest._enrich_with_score\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:69\nfunction in ui.pages.digest"];
+            "ui__pages__digest___execute_refresh_attempt" [label="_execute_refresh_attempt\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:213)", style="filled", fillcolor="#da65ffb2", fontcolor="#000000", group="23", tooltip="ui.pages.digest._execute_refresh_attempt\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:213\nfunction in ui.pages.digest"];
+            "ui__pages__digest___get_last_refresh_time" [label="_get_last_refresh_time\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:199)", style="filled", fillcolor="#da65ffb2", fontcolor="#000000", group="23", tooltip="ui.pages.digest._get_last_refresh_time\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:199\nfunction in ui.pages.digest"];
+            "ui__pages__digest___get_or_create_session" [label="_get_or_create_session\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:152)", style="filled", fillcolor="#da65ffb2", fontcolor="#000000", group="23", tooltip="ui.pages.digest._get_or_create_session\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:152\nfunction in ui.pages.digest"];
+            "ui__pages__digest___get_profile" [label="_get_profile\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:38)", style="filled", fillcolor="#da65ffb2", fontcolor="#000000", group="23", tooltip="ui.pages.digest._get_profile\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:38\nfunction in ui.pages.digest"];
+            "ui__pages__digest___handle_refresh_button" [label="_handle_refresh_button\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:255)", style="filled", fillcolor="#da65ffb2", fontcolor="#000000", group="23", tooltip="ui.pages.digest._handle_refresh_button\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:255\nfunction in ui.pages.digest"];
+            "ui__pages__digest___load_jobs" [label="_load_jobs\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:47)", style="filled", fillcolor="#da65ffb2", fontcolor="#000000", group="23", tooltip="ui.pages.digest._load_jobs\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:47\nfunction in ui.pages.digest"];
+            "ui__pages__digest___load_profile_skills" [label="_load_profile_skills\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:76)", style="filled", fillcolor="#da65ffb2", fontcolor="#000000", group="23", tooltip="ui.pages.digest._load_profile_skills\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:76\nfunction in ui.pages.digest"];
+            "ui__pages__digest___refresh_jobs" [label="_refresh_jobs\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:225)", style="filled", fillcolor="#da65ffb2", fontcolor="#000000", group="23", tooltip="ui.pages.digest._refresh_jobs\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:225\nfunction in ui.pages.digest"];
+            "ui__pages__digest___save_bookmark" [label="_save_bookmark\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:110)", style="filled", fillcolor="#da65ffb2", fontcolor="#000000", group="23", tooltip="ui.pages.digest._save_bookmark\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:110\nfunction in ui.pages.digest"];
+            "ui__pages__digest___save_rating" [label="_save_rating\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:84)", style="filled", fillcolor="#da65ffb2", fontcolor="#000000", group="23", tooltip="ui.pages.digest._save_rating\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:84\nfunction in ui.pages.digest"];
+            "ui__pages__digest___save_skip" [label="_save_skip\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:131)", style="filled", fillcolor="#da65ffb2", fontcolor="#000000", group="23", tooltip="ui.pages.digest._save_skip\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:131\nfunction in ui.pages.digest"];
+            "ui__pages__digest__run" [label="run\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:292)", style="filled", fillcolor="#da65ffb2", fontcolor="#000000", group="23", tooltip="ui.pages.digest.run\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\digest.py:292\nfunction in ui.pages.digest"];
+        }
+        subgraph "cluster_ui__pages__history" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="ui.pages.history"];
+            "ui__pages__history___load_history" [label="_load_history\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\history.py:18)", style="filled", fillcolor="#f965ffb2", fontcolor="#000000", group="24", tooltip="ui.pages.history._load_history\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\history.py:18\nfunction in ui.pages.history"];
+            "ui__pages__history__run" [label="run\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\history.py:52)", style="filled", fillcolor="#f965ffb2", fontcolor="#000000", group="24", tooltip="ui.pages.history.run\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\history.py:52\nfunction in ui.pages.history"];
+        }
+        subgraph "cluster_ui__pages__profile" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="ui.pages.profile"];
+            "ui__pages__profile___feedback_count" [label="_feedback_count\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\profile.py:40)", style="filled", fillcolor="#ff65e4b2", fontcolor="#000000", group="25", tooltip="ui.pages.profile._feedback_count\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\profile.py:40\nfunction in ui.pages.profile"];
+            "ui__pages__profile___fmt_date" [label="_fmt_date\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\profile.py:143)", style="filled", fillcolor="#ff65e4b2", fontcolor="#000000", group="25", tooltip="ui.pages.profile._fmt_date\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\profile.py:143\nfunction in ui.pages.profile"];
+            "ui__pages__profile___load_profile" [label="_load_profile\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\profile.py:17)", style="filled", fillcolor="#ff65e4b2", fontcolor="#000000", group="25", tooltip="ui.pages.profile._load_profile\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\profile.py:17\nfunction in ui.pages.profile"];
+            "ui__pages__profile__run" [label="run\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\profile.py:49)", style="filled", fillcolor="#ff65e4b2", fontcolor="#000000", group="25", tooltip="ui.pages.profile.run\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\profile.py:49\nfunction in ui.pages.profile"];
+        }
+        subgraph "cluster_ui__pages__stats" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="ui.pages.stats"];
+            "ui__pages__stats___get_feedback_count" [label="_get_feedback_count\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\stats.py:44)", style="filled", fillcolor="#ff65c4b2", fontcolor="#000000", group="26", tooltip="ui.pages.stats._get_feedback_count\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\stats.py:44\nfunction in ui.pages.stats"];
+            "ui__pages__stats___get_profile_id" [label="_get_profile_id\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\stats.py:54)", style="filled", fillcolor="#ff65c4b2", fontcolor="#000000", group="26", tooltip="ui.pages.stats._get_profile_id\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\stats.py:54\nfunction in ui.pages.stats"];
+            "ui__pages__stats___load_feedback_df" [label="_load_feedback_df\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\stats.py:20)", style="filled", fillcolor="#ff65c4b2", fontcolor="#000000", group="26", tooltip="ui.pages.stats._load_feedback_df\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\stats.py:20\nfunction in ui.pages.stats"];
+            "ui__pages__stats___load_session_df" [label="_load_session_df\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\stats.py:64)", style="filled", fillcolor="#ff65c4b2", fontcolor="#000000", group="26", tooltip="ui.pages.stats._load_session_df\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\stats.py:64\nfunction in ui.pages.stats"];
+            "ui__pages__stats__run" [label="run\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\stats.py:80)", style="filled", fillcolor="#ff65c4b2", fontcolor="#000000", group="26", tooltip="ui.pages.stats.run\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\ui\pages\stats.py:80\nfunction in ui.pages.stats"];
+        }
+        subgraph "cluster_utils__run_pyan" {
+
+            graph [style="filled,rounded", fillcolor="#80808018", label="utils.run_pyan"];
+            "utils__run_pyan__build_exclude_args" [label="build_exclude_args\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py:93)", style="filled", fillcolor="#ff99c3b2", fontcolor="#000000", group="27", tooltip="utils.run_pyan.build_exclude_args\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py:93\nfunction in utils.run_pyan"];
+            "utils__run_pyan__cmd_callgraphX" [label="cmd_callgraph\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py:100)", style="filled", fillcolor="#ff99c3b2", fontcolor="#000000", group="27", tooltip="utils.run_pyan.cmd_callgraph\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py:100\nfunction in utils.run_pyan"];
+            "utils__run_pyan__cmd_fix_bom" [label="cmd_fix_bom\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py:151)", style="filled", fillcolor="#ff99c3b2", fontcolor="#000000", group="27", tooltip="utils.run_pyan.cmd_fix_bom\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py:151\nfunction in utils.run_pyan"];
+            "utils__run_pyan__cmd_modules" [label="cmd_modules\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py:135)", style="filled", fillcolor="#ff99c3b2", fontcolor="#000000", group="27", tooltip="utils.run_pyan.cmd_modules\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py:135\nfunction in utils.run_pyan"];
+            "utils__run_pyan__cmd_overview" [label="cmd_overview\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py:118)", style="filled", fillcolor="#ff99c3b2", fontcolor="#000000", group="27", tooltip="utils.run_pyan.cmd_overview\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py:118\nfunction in utils.run_pyan"];
+            "utils__run_pyan__find_dot" [label="find_dot\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py:56)", style="filled", fillcolor="#ff99c3b2", fontcolor="#000000", group="27", tooltip="utils.run_pyan.find_dot\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py:56\nfunction in utils.run_pyan"];
+            "utils__run_pyan__main" [label="main\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py:169)", style="filled", fillcolor="#ff99c3b2", fontcolor="#000000", group="27", tooltip="utils.run_pyan.main\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py:169\nfunction in utils.run_pyan"];
+            "utils__run_pyan__render_svg" [label="render_svg\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py:82)", style="filled", fillcolor="#ff99c3b2", fontcolor="#000000", group="27", tooltip="utils.run_pyan.render_svg\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py:82\nfunction in utils.run_pyan"];
+            "utils__run_pyan__run" [label="run\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py:64)", style="filled", fillcolor="#ff99c3b2", fontcolor="#000000", group="27", tooltip="utils.run_pyan.run\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py:64\nfunction in utils.run_pyan"];
+            "utils__run_pyan__setup_logging" [label="setup_logging\n(C:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py:37)", style="filled", fillcolor="#ff99c3b2", fontcolor="#000000", group="27", tooltip="utils.run_pyan.setup_logging\nC:\Users\manuel.deluzi\OneDrive - Havas\Projects\personali\junto\utils\run_pyan.py:37\nfunction in utils.run_pyan"];
+        }
+    }
+        "db__connection" -> "db__connection__get_connection" [style="dashed",  color="#838b8b"];
+        "db__logging_config" -> "db__logging_config__get_scraper_logger" [style="dashed",  color="#838b8b"];
+        "db__logging_config" -> "db__logging_config__initialize_logging" [style="dashed",  color="#838b8b"];
+        "design_tokens" -> "design_tokens__SCORE_THRESHOLDS" [style="dashed",  color="#838b8b"];
+        "design_tokens" -> "design_tokens__TOKENS" [style="dashed",  color="#838b8b"];
+        "design_tokens" -> "design_tokens___build_css" [style="dashed",  color="#838b8b"];
+        "design_tokens" -> "design_tokens__inject_theme_css" [style="dashed",  color="#838b8b"];
+        "design_tokens" -> "design_tokens__score_variant" [style="dashed",  color="#838b8b"];
+        "design_tokens___build_css" -> "design_tokens__TOKENS" [style="solid",  color="#000000"];
+        "design_tokens__inject_theme_css" -> "design_tokens___build_css" [style="solid",  color="#000000"];
+        "design_tokens__score_variant" -> "design_tokens__SCORE_THRESHOLDS" [style="solid",  color="#000000"];
+        "ingestion__embedder" -> "ingestion__embedder___get_model" [style="dashed",  color="#838b8b"];
+        "ingestion__embedder" -> "ingestion__embedder__embed_single" [style="dashed",  color="#838b8b"];
+        "ingestion__embedder" -> "ingestion__embedder__embed_texts" [style="dashed",  color="#838b8b"];
+        "ingestion__embedder__embed_single" -> "ingestion__embedder__embed_texts" [style="solid",  color="#000000"];
+        "ingestion__embedder__embed_texts" -> "ingestion__embedder___get_model" [style="solid",  color="#000000"];
+        "ingestion__query_generator" -> "ingestion__query_generator___fallback_queries" [style="dashed",  color="#838b8b"];
+        "ingestion__query_generator" -> "ingestion__query_generator___load_config" [style="dashed",  color="#838b8b"];
+        "ingestion__query_generator" -> "ingestion__query_generator__generate_queries" [style="dashed",  color="#838b8b"];
+        "ingestion__query_generator__generate_queries" -> "ingestion__query_generator___fallback_queries" [style="solid",  color="#000000"];
+        "ingestion__query_generator__generate_queries" -> "ingestion__query_generator___load_config" [style="solid",  color="#000000"];
+        "ingestion__scraper" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ingestion__scraper" -> "db__logging_config__get_scraper_logger" [style="solid",  color="#000000"];
+        "ingestion__scraper" -> "ingestion__embedder__embed_texts" [style="solid",  color="#000000"];
+        "ingestion__scraper" -> "ingestion__scraper___RAW_DIR" [style="dashed",  color="#838b8b"];
+        "ingestion__scraper" -> "ingestion__scraper___embed_new_jobs" [style="dashed",  color="#838b8b"];
+        "ingestion__scraper" -> "ingestion__scraper___enrich_salary" [style="dashed",  color="#838b8b"];
+        "ingestion__scraper" -> "ingestion__scraper___load_scraping_config" [style="dashed",  color="#838b8b"];
+        "ingestion__scraper" -> "ingestion__scraper___log_sample_rows" [style="dashed",  color="#838b8b"];
+        "ingestion__scraper" -> "ingestion__scraper___save_dataframe" [style="dashed",  color="#838b8b"];
+        "ingestion__scraper" -> "ingestion__scraper___to_bool" [style="dashed",  color="#838b8b"];
+        "ingestion__scraper" -> "ingestion__scraper___to_date" [style="dashed",  color="#838b8b"];
+        "ingestion__scraper" -> "ingestion__scraper___to_float" [style="dashed",  color="#838b8b"];
+        "ingestion__scraper" -> "ingestion__scraper___truncate" [style="dashed",  color="#838b8b"];
+        "ingestion__scraper" -> "ingestion__scraper___upsert_jobs" [style="dashed",  color="#838b8b"];
+        "ingestion__scraper" -> "ingestion__scraper__scrape_and_store" [style="dashed",  color="#838b8b"];
+        "ingestion__scraper___embed_new_jobs" -> "db__logging_config__get_scraper_logger" [style="solid",  color="#000000"];
+        "ingestion__scraper___embed_new_jobs" -> "ingestion__embedder__embed_texts" [style="solid",  color="#000000"];
+        "ingestion__scraper___enrich_salary" -> "db__logging_config__get_scraper_logger" [style="solid",  color="#000000"];
+        "ingestion__scraper___log_sample_rows" -> "db__logging_config__get_scraper_logger" [style="solid",  color="#000000"];
+        "ingestion__scraper___save_dataframe" -> "db__logging_config__get_scraper_logger" [style="solid",  color="#000000"];
+        "ingestion__scraper___save_dataframe" -> "ingestion__scraper___RAW_DIR" [style="solid",  color="#000000"];
+        "ingestion__scraper___upsert_jobs" -> "db__logging_config__get_scraper_logger" [style="solid",  color="#000000"];
+        "ingestion__scraper___upsert_jobs" -> "ingestion__scraper___to_bool" [style="solid",  color="#000000"];
+        "ingestion__scraper___upsert_jobs" -> "ingestion__scraper___to_date" [style="solid",  color="#000000"];
+        "ingestion__scraper___upsert_jobs" -> "ingestion__scraper___to_float" [style="solid",  color="#000000"];
+        "ingestion__scraper___upsert_jobs" -> "ingestion__scraper___truncate" [style="solid",  color="#000000"];
+        "ingestion__scraper__scrape_and_store" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ingestion__scraper__scrape_and_store" -> "db__logging_config__get_scraper_logger" [style="solid",  color="#000000"];
+        "ingestion__scraper__scrape_and_store" -> "ingestion__scraper___embed_new_jobs" [style="solid",  color="#000000"];
+        "ingestion__scraper__scrape_and_store" -> "ingestion__scraper___enrich_salary" [style="solid",  color="#000000"];
+        "ingestion__scraper__scrape_and_store" -> "ingestion__scraper___load_scraping_config" [style="solid",  color="#000000"];
+        "ingestion__scraper__scrape_and_store" -> "ingestion__scraper___log_sample_rows" [style="solid",  color="#000000"];
+        "ingestion__scraper__scrape_and_store" -> "ingestion__scraper___save_dataframe" [style="solid",  color="#000000"];
+        "ingestion__scraper__scrape_and_store" -> "ingestion__scraper___upsert_jobs" [style="solid",  color="#000000"];
+        "onboarding__wizard" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "onboarding__wizard" -> "db__logging_config__initialize_logging" [style="solid",  color="#000000"];
+        "onboarding__wizard" -> "onboarding__wizard___save_to_db" [style="dashed",  color="#838b8b"];
+        "onboarding__wizard" -> "onboarding__wizard___step_a" [style="dashed",  color="#838b8b"];
+        "onboarding__wizard" -> "onboarding__wizard___step_b" [style="dashed",  color="#838b8b"];
+        "onboarding__wizard" -> "onboarding__wizard___step_c" [style="dashed",  color="#838b8b"];
+        "onboarding__wizard" -> "onboarding__wizard___step_d" [style="dashed",  color="#838b8b"];
+        "onboarding__wizard" -> "onboarding__wizard___step_summary" [style="dashed",  color="#838b8b"];
+        "onboarding__wizard" -> "onboarding__wizard___synthesize_profile" [style="dashed",  color="#838b8b"];
+        "onboarding__wizard" -> "onboarding__wizard__run" [style="dashed",  color="#838b8b"];
+        "onboarding__wizard___save_to_db" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "onboarding__wizard___step_summary" -> "ingestion__embedder__embed_single" [style="solid",  color="#000000"];
+        "onboarding__wizard___step_summary" -> "onboarding__wizard___save_to_db" [style="solid",  color="#000000"];
+        "onboarding__wizard___step_summary" -> "onboarding__wizard___synthesize_profile" [style="solid",  color="#000000"];
+        "onboarding__wizard__run" -> "onboarding__wizard___step_a" [style="solid",  color="#000000"];
+        "onboarding__wizard__run" -> "onboarding__wizard___step_b" [style="solid",  color="#000000"];
+        "onboarding__wizard__run" -> "onboarding__wizard___step_c" [style="solid",  color="#000000"];
+        "onboarding__wizard__run" -> "onboarding__wizard___step_d" [style="solid",  color="#000000"];
+        "onboarding__wizard__run" -> "onboarding__wizard___step_summary" [style="solid",  color="#000000"];
+        "ranking__rocchio" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ranking__rocchio" -> "ranking__rocchio__update_profile_embedding" [style="dashed",  color="#838b8b"];
+        "ranking__rocchio__update_profile_embedding" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ranking__scorer" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ranking__scorer" -> "ranking__scorer__SOURCE_MAP" [style="dashed",  color="#838b8b"];
+        "ranking__scorer" -> "ranking__scorer___cosine" [style="dashed",  color="#838b8b"];
+        "ranking__scorer" -> "ranking__scorer___load_lgbm_blob" [style="dashed",  color="#838b8b"];
+        "ranking__scorer" -> "ranking__scorer___score_lgbm" [style="dashed",  color="#838b8b"];
+        "ranking__scorer" -> "ranking__scorer___score_rocchio" [style="dashed",  color="#838b8b"];
+        "ranking__scorer" -> "ranking__scorer__get_scores" [style="dashed",  color="#838b8b"];
+        "ranking__scorer___score_lgbm" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ranking__scorer___score_lgbm" -> "ingestion__embedder__embed_texts" [style="solid",  color="#000000"];
+        "ranking__scorer___score_lgbm" -> "ranking__scorer__SOURCE_MAP" [style="solid",  color="#000000"];
+        "ranking__scorer___score_lgbm" -> "ranking__scorer___cosine" [style="solid",  color="#000000"];
+        "ranking__scorer___score_rocchio" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ranking__scorer___score_rocchio" -> "ranking__scorer___cosine" [style="solid",  color="#000000"];
+        "ranking__scorer__get_scores" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ranking__scorer__get_scores" -> "ranking__scorer___load_lgbm_blob" [style="solid",  color="#000000"];
+        "ranking__scorer__get_scores" -> "ranking__scorer___score_lgbm" [style="solid",  color="#000000"];
+        "ranking__scorer__get_scores" -> "ranking__scorer___score_rocchio" [style="solid",  color="#000000"];
+        "ranking__selector" -> "ranking__scorer__get_scores" [style="solid",  color="#000000"];
+        "ranking__selector" -> "ranking__selector__build_digest" [style="dashed",  color="#838b8b"];
+        "ranking__selector__build_digest" -> "ranking__scorer__get_scores" [style="solid",  color="#000000"];
+        "ranking__trainer" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ranking__trainer" -> "ranking__trainer__RATING_TO_TARGET" [style="dashed",  color="#838b8b"];
+        "ranking__trainer" -> "ranking__trainer__SOURCE_MAP" [style="dashed",  color="#838b8b"];
+        "ranking__trainer" -> "ranking__trainer___build_features" [style="dashed",  color="#838b8b"];
+        "ranking__trainer" -> "ranking__trainer___compute_ndcg" [style="dashed",  color="#838b8b"];
+        "ranking__trainer" -> "ranking__trainer___cosine" [style="dashed",  color="#838b8b"];
+        "ranking__trainer" -> "ranking__trainer__maybe_retrain" [style="dashed",  color="#838b8b"];
+        "ranking__trainer___build_features" -> "ranking__trainer__RATING_TO_TARGET" [style="solid",  color="#000000"];
+        "ranking__trainer___build_features" -> "ranking__trainer__SOURCE_MAP" [style="solid",  color="#000000"];
+        "ranking__trainer___build_features" -> "ranking__trainer___cosine" [style="solid",  color="#000000"];
+        "ranking__trainer__maybe_retrain" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ranking__trainer__maybe_retrain" -> "ranking__trainer___build_features" [style="solid",  color="#000000"];
+        "ranking__trainer__maybe_retrain" -> "ranking__trainer___compute_ndcg" [style="solid",  color="#000000"];
+        "tools__benchmark_gen_docs" -> "tools__benchmark_gen_docs__benchmark_single_module" [style="dashed",  color="#838b8b"];
+        "tools__benchmark_gen_docs" -> "tools__benchmark_gen_docs__main" [style="dashed",  color="#838b8b"];
+        "tools__benchmark_gen_docs" -> "tools__benchmark_gen_docs__main" [style="solid",  color="#000000"];
+        "tools__benchmark_gen_docs" -> "tools__benchmark_gen_docs__recommend_timeout" [style="dashed",  color="#838b8b"];
+        "tools__benchmark_gen_docs__main" -> "tools__benchmark_gen_docs__benchmark_single_module" [style="solid",  color="#000000"];
+        "tools__benchmark_gen_docs__main" -> "tools__benchmark_gen_docs__recommend_timeout" [style="solid",  color="#000000"];
+        "tools__gen_docs" -> "tools__gen_docs__MODULES_TO_DOCUMENT" [style="dashed",  color="#838b8b"];
+        "tools__gen_docs" -> "tools__gen_docs__ModuleExtractor" [style="dashed",  color="#838b8b"];
+        "tools__gen_docs" -> "tools__gen_docs__build_prompt" [style="dashed",  color="#838b8b"];
+        "tools__gen_docs" -> "tools__gen_docs__check_ollama_health" [style="dashed",  color="#838b8b"];
+        "tools__gen_docs" -> "tools__gen_docs__extract_module_structure" [style="dashed",  color="#838b8b"];
+        "tools__gen_docs" -> "tools__gen_docs__generate_module_docs" [style="dashed",  color="#838b8b"];
+        "tools__gen_docs" -> "tools__gen_docs__generate_with_ollama" [style="dashed",  color="#838b8b"];
+        "tools__gen_docs" -> "tools__gen_docs__load_settings" [style="dashed",  color="#838b8b"];
+        "tools__gen_docs" -> "tools__gen_docs__load_settings" [style="solid",  color="#000000"];
+        "tools__gen_docs" -> "tools__gen_docs__main" [style="dashed",  color="#838b8b"];
+        "tools__gen_docs" -> "tools__gen_docs__main" [style="solid",  color="#000000"];
+        "tools__gen_docs" -> "tools__gen_docs__requests" [style="dashed",  color="#838b8b"];
+        "tools__gen_docs" -> "tools__gen_docs__requests" [style="solid",  color="#000000"];
+        "tools__gen_docs" -> "tools__gen_docs__yaml" [style="dashed",  color="#838b8b"];
+        "tools__gen_docs" -> "tools__gen_docs__yaml" [style="solid",  color="#000000"];
+        "tools__gen_docs__ModuleExtractor" -> "tools__gen_docs__ModuleExtractor____init__" [style="dashed",  color="#838b8b"];
+        "tools__gen_docs__ModuleExtractor" -> "tools__gen_docs__ModuleExtractor__extract" [style="dashed",  color="#838b8b"];
+        "tools__gen_docs__ModuleExtractor" -> "tools__gen_docs__ModuleExtractor__visit_ClassDef" [style="dashed",  color="#838b8b"];
+        "tools__gen_docs__ModuleExtractor" -> "tools__gen_docs__ModuleExtractor__visit_FunctionDef" [style="dashed",  color="#838b8b"];
+        "tools__gen_docs__ModuleExtractor" -> "tools__gen_docs__ModuleExtractor__visit_Import" [style="dashed",  color="#838b8b"];
+        "tools__gen_docs__ModuleExtractor" -> "tools__gen_docs__ModuleExtractor__visit_ImportFrom" [style="dashed",  color="#838b8b"];
+        "tools__gen_docs__ModuleExtractor" -> "tools__gen_docs__ModuleExtractor__visit_Module" [style="dashed",  color="#838b8b"];
+        "tools__gen_docs__ModuleExtractor__visit_ClassDef" -> "tools__gen_docs__ModuleExtractor____init__" [style="solid",  color="#000000"];
+        "tools__gen_docs__ModuleExtractor__visit_FunctionDef" -> "tools__gen_docs__ModuleExtractor____init__" [style="solid",  color="#000000"];
+        "tools__gen_docs__ModuleExtractor__visit_Import" -> "tools__gen_docs__ModuleExtractor____init__" [style="solid",  color="#000000"];
+        "tools__gen_docs__ModuleExtractor__visit_ImportFrom" -> "tools__gen_docs__ModuleExtractor____init__" [style="solid",  color="#000000"];
+        "tools__gen_docs__ModuleExtractor__visit_Module" -> "tools__gen_docs__ModuleExtractor____init__" [style="solid",  color="#000000"];
+        "tools__gen_docs__extract_module_structure" -> "tools__gen_docs__ModuleExtractor" [style="solid",  color="#000000"];
+        "tools__gen_docs__extract_module_structure" -> "tools__gen_docs__ModuleExtractor____init__" [style="solid",  color="#000000"];
+        "tools__gen_docs__extract_module_structure" -> "tools__gen_docs__ModuleExtractor__extract" [style="solid",  color="#000000"];
+        "tools__gen_docs__generate_module_docs" -> "tools__gen_docs__build_prompt" [style="solid",  color="#000000"];
+        "tools__gen_docs__generate_module_docs" -> "tools__gen_docs__extract_module_structure" [style="solid",  color="#000000"];
+        "tools__gen_docs__generate_module_docs" -> "tools__gen_docs__generate_with_ollama" [style="solid",  color="#000000"];
+        "tools__gen_docs__main" -> "tools__gen_docs__MODULES_TO_DOCUMENT" [style="solid",  color="#000000"];
+        "tools__gen_docs__main" -> "tools__gen_docs__check_ollama_health" [style="solid",  color="#000000"];
+        "tools__gen_docs__main" -> "tools__gen_docs__generate_module_docs" [style="solid",  color="#000000"];
+        "ui__app" -> "db__logging_config__initialize_logging" [style="solid",  color="#000000"];
+        "ui__app" -> "design_tokens__inject_theme_css" [style="solid",  color="#000000"];
+        "ui__app" -> "onboarding__wizard__run" [style="solid",  color="#000000"];
+        "ui__app" -> "ui__app___has_profile" [style="dashed",  color="#838b8b"];
+        "ui__app" -> "ui__app___has_profile" [style="solid",  color="#000000"];
+        "ui__app" -> "ui__pages__bookmarked" [style="solid",  color="#000000"];
+        "ui__app" -> "ui__pages__bookmarked__run" [style="solid",  color="#000000"];
+        "ui__app" -> "ui__pages__digest" [style="solid",  color="#000000"];
+        "ui__app" -> "ui__pages__digest__run" [style="solid",  color="#000000"];
+        "ui__app" -> "ui__pages__history" [style="solid",  color="#000000"];
+        "ui__app" -> "ui__pages__history__run" [style="solid",  color="#000000"];
+        "ui__app" -> "ui__pages__profile" [style="solid",  color="#000000"];
+        "ui__app" -> "ui__pages__profile__run" [style="solid",  color="#000000"];
+        "ui__app" -> "ui__pages__stats" [style="solid",  color="#000000"];
+        "ui__app" -> "ui__pages__stats__run" [style="solid",  color="#000000"];
+        "ui__app___has_profile" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__components__job_card" -> "design_tokens__TOKENS" [style="solid",  color="#000000"];
+        "ui__components__job_card" -> "design_tokens__score_variant" [style="solid",  color="#000000"];
+        "ui__components__job_card" -> "ui__components__job_card___extract_skills" [style="dashed",  color="#838b8b"];
+        "ui__components__job_card" -> "ui__components__job_card___score_pct" [style="dashed",  color="#838b8b"];
+        "ui__components__job_card" -> "ui__components__job_card___work_mode_label" [style="dashed",  color="#838b8b"];
+        "ui__components__job_card" -> "ui__components__job_card__render_job_card" [style="dashed",  color="#838b8b"];
+        "ui__components__job_card__render_job_card" -> "design_tokens__score_variant" [style="solid",  color="#000000"];
+        "ui__components__job_card__render_job_card" -> "ui__components__job_card___extract_skills" [style="solid",  color="#000000"];
+        "ui__components__job_card__render_job_card" -> "ui__components__job_card___score_pct" [style="solid",  color="#000000"];
+        "ui__components__job_card__render_job_card" -> "ui__components__job_card___work_mode_label" [style="solid",  color="#000000"];
+        "ui__pages__bookmarked" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__bookmarked" -> "ui__components__job_card__render_job_card" [style="solid",  color="#000000"];
+        "ui__pages__bookmarked" -> "ui__pages__bookmarked___load_bookmarked" [style="dashed",  color="#838b8b"];
+        "ui__pages__bookmarked" -> "ui__pages__bookmarked___toggle_applied" [style="dashed",  color="#838b8b"];
+        "ui__pages__bookmarked" -> "ui__pages__bookmarked__run" [style="dashed",  color="#838b8b"];
+        "ui__pages__bookmarked___load_bookmarked" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__bookmarked___toggle_applied" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__bookmarked__run" -> "ui__components__job_card__render_job_card" [style="solid",  color="#000000"];
+        "ui__pages__bookmarked__run" -> "ui__pages__bookmarked___load_bookmarked" [style="solid",  color="#000000"];
+        "ui__pages__bookmarked__run" -> "ui__pages__bookmarked___toggle_applied" [style="solid",  color="#000000"];
+        "ui__pages__digest" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__digest" -> "db__logging_config__initialize_logging" [style="solid",  color="#000000"];
+        "ui__pages__digest" -> "ingestion__query_generator__generate_queries" [style="solid",  color="#000000"];
+        "ui__pages__digest" -> "ingestion__scraper__scrape_and_store" [style="solid",  color="#000000"];
+        "ui__pages__digest" -> "ranking__rocchio__update_profile_embedding" [style="solid",  color="#000000"];
+        "ui__pages__digest" -> "ranking__scorer__get_scores" [style="solid",  color="#000000"];
+        "ui__pages__digest" -> "ranking__selector__build_digest" [style="solid",  color="#000000"];
+        "ui__pages__digest" -> "ui__components__job_card__render_job_card" [style="solid",  color="#000000"];
+        "ui__pages__digest" -> "ui__pages__digest___count_today_ratings" [style="dashed",  color="#838b8b"];
+        "ui__pages__digest" -> "ui__pages__digest___enrich_with_score" [style="dashed",  color="#838b8b"];
+        "ui__pages__digest" -> "ui__pages__digest___execute_refresh_attempt" [style="dashed",  color="#838b8b"];
+        "ui__pages__digest" -> "ui__pages__digest___get_last_refresh_time" [style="dashed",  color="#838b8b"];
+        "ui__pages__digest" -> "ui__pages__digest___get_or_create_session" [style="dashed",  color="#838b8b"];
+        "ui__pages__digest" -> "ui__pages__digest___get_profile" [style="dashed",  color="#838b8b"];
+        "ui__pages__digest" -> "ui__pages__digest___handle_refresh_button" [style="dashed",  color="#838b8b"];
+        "ui__pages__digest" -> "ui__pages__digest___load_jobs" [style="dashed",  color="#838b8b"];
+        "ui__pages__digest" -> "ui__pages__digest___load_profile_skills" [style="dashed",  color="#838b8b"];
+        "ui__pages__digest" -> "ui__pages__digest___refresh_jobs" [style="dashed",  color="#838b8b"];
+        "ui__pages__digest" -> "ui__pages__digest___save_bookmark" [style="dashed",  color="#838b8b"];
+        "ui__pages__digest" -> "ui__pages__digest___save_rating" [style="dashed",  color="#838b8b"];
+        "ui__pages__digest" -> "ui__pages__digest___save_skip" [style="dashed",  color="#838b8b"];
+        "ui__pages__digest" -> "ui__pages__digest__run" [style="dashed",  color="#838b8b"];
+        "ui__pages__digest___count_today_ratings" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__digest___execute_refresh_attempt" -> "ui__pages__digest___refresh_jobs" [style="solid",  color="#000000"];
+        "ui__pages__digest___get_last_refresh_time" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__digest___get_or_create_session" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__digest___get_profile" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__digest___handle_refresh_button" -> "ui__pages__digest___execute_refresh_attempt" [style="solid",  color="#000000"];
+        "ui__pages__digest___handle_refresh_button" -> "ui__pages__digest___get_last_refresh_time" [style="solid",  color="#000000"];
+        "ui__pages__digest___load_jobs" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__digest___refresh_jobs" -> "ingestion__query_generator__generate_queries" [style="solid",  color="#000000"];
+        "ui__pages__digest___refresh_jobs" -> "ingestion__scraper__scrape_and_store" [style="solid",  color="#000000"];
+        "ui__pages__digest___save_bookmark" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__digest___save_rating" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__digest___save_skip" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__digest__run" -> "ranking__rocchio__update_profile_embedding" [style="solid",  color="#000000"];
+        "ui__pages__digest__run" -> "ranking__scorer__get_scores" [style="solid",  color="#000000"];
+        "ui__pages__digest__run" -> "ranking__selector__build_digest" [style="solid",  color="#000000"];
+        "ui__pages__digest__run" -> "ui__components__job_card__render_job_card" [style="solid",  color="#000000"];
+        "ui__pages__digest__run" -> "ui__pages__digest___count_today_ratings" [style="solid",  color="#000000"];
+        "ui__pages__digest__run" -> "ui__pages__digest___enrich_with_score" [style="solid",  color="#000000"];
+        "ui__pages__digest__run" -> "ui__pages__digest___get_or_create_session" [style="solid",  color="#000000"];
+        "ui__pages__digest__run" -> "ui__pages__digest___get_profile" [style="solid",  color="#000000"];
+        "ui__pages__digest__run" -> "ui__pages__digest___handle_refresh_button" [style="solid",  color="#000000"];
+        "ui__pages__digest__run" -> "ui__pages__digest___load_jobs" [style="solid",  color="#000000"];
+        "ui__pages__digest__run" -> "ui__pages__digest___load_profile_skills" [style="solid",  color="#000000"];
+        "ui__pages__digest__run" -> "ui__pages__digest___save_bookmark" [style="solid",  color="#000000"];
+        "ui__pages__digest__run" -> "ui__pages__digest___save_rating" [style="solid",  color="#000000"];
+        "ui__pages__digest__run" -> "ui__pages__digest___save_skip" [style="solid",  color="#000000"];
+        "ui__pages__history" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__history" -> "ui__components__job_card__render_job_card" [style="solid",  color="#000000"];
+        "ui__pages__history" -> "ui__pages__history___load_history" [style="dashed",  color="#838b8b"];
+        "ui__pages__history" -> "ui__pages__history__run" [style="dashed",  color="#838b8b"];
+        "ui__pages__history___load_history" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__history__run" -> "ui__components__job_card__render_job_card" [style="solid",  color="#000000"];
+        "ui__pages__history__run" -> "ui__pages__history___load_history" [style="solid",  color="#000000"];
+        "ui__pages__profile" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__profile" -> "ui__pages__profile___feedback_count" [style="dashed",  color="#838b8b"];
+        "ui__pages__profile" -> "ui__pages__profile___fmt_date" [style="dashed",  color="#838b8b"];
+        "ui__pages__profile" -> "ui__pages__profile___load_profile" [style="dashed",  color="#838b8b"];
+        "ui__pages__profile" -> "ui__pages__profile__run" [style="dashed",  color="#838b8b"];
+        "ui__pages__profile___feedback_count" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__profile___load_profile" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__profile__run" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__profile__run" -> "ui__pages__profile___feedback_count" [style="solid",  color="#000000"];
+        "ui__pages__profile__run" -> "ui__pages__profile___fmt_date" [style="solid",  color="#000000"];
+        "ui__pages__profile__run" -> "ui__pages__profile___load_profile" [style="solid",  color="#000000"];
+        "ui__pages__stats" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__stats" -> "ranking__trainer__maybe_retrain" [style="solid",  color="#000000"];
+        "ui__pages__stats" -> "ui__pages__stats___get_feedback_count" [style="dashed",  color="#838b8b"];
+        "ui__pages__stats" -> "ui__pages__stats___get_profile_id" [style="dashed",  color="#838b8b"];
+        "ui__pages__stats" -> "ui__pages__stats___load_feedback_df" [style="dashed",  color="#838b8b"];
+        "ui__pages__stats" -> "ui__pages__stats___load_session_df" [style="dashed",  color="#838b8b"];
+        "ui__pages__stats" -> "ui__pages__stats__run" [style="dashed",  color="#838b8b"];
+        "ui__pages__stats___get_feedback_count" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__stats___get_profile_id" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__stats___load_feedback_df" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__stats___load_session_df" -> "db__connection__get_connection" [style="solid",  color="#000000"];
+        "ui__pages__stats__run" -> "ranking__trainer__maybe_retrain" [style="solid",  color="#000000"];
+        "ui__pages__stats__run" -> "ui__pages__stats___get_feedback_count" [style="solid",  color="#000000"];
+        "ui__pages__stats__run" -> "ui__pages__stats___get_profile_id" [style="solid",  color="#000000"];
+        "ui__pages__stats__run" -> "ui__pages__stats___load_feedback_df" [style="solid",  color="#000000"];
+        "ui__pages__stats__run" -> "ui__pages__stats___load_session_df" [style="solid",  color="#000000"];
+        "utils__run_pyan" -> "utils__run_pyan__build_exclude_args" [style="dashed",  color="#838b8b"];
+        "utils__run_pyan" -> "utils__run_pyan__cmd_callgraphX" [style="dashed",  color="#838b8b"];
+        "utils__run_pyan" -> "utils__run_pyan__cmd_fix_bom" [style="dashed",  color="#838b8b"];
+        "utils__run_pyan" -> "utils__run_pyan__cmd_modules" [style="dashed",  color="#838b8b"];
+        "utils__run_pyan" -> "utils__run_pyan__cmd_overview" [style="dashed",  color="#838b8b"];
+        "utils__run_pyan" -> "utils__run_pyan__find_dot" [style="dashed",  color="#838b8b"];
+        "utils__run_pyan" -> "utils__run_pyan__main" [style="dashed",  color="#838b8b"];
+        "utils__run_pyan" -> "utils__run_pyan__main" [style="solid",  color="#000000"];
+        "utils__run_pyan" -> "utils__run_pyan__render_svg" [style="dashed",  color="#838b8b"];
+        "utils__run_pyan" -> "utils__run_pyan__run" [style="dashed",  color="#838b8b"];
+        "utils__run_pyan" -> "utils__run_pyan__setup_logging" [style="dashed",  color="#838b8b"];
+        "utils__run_pyan__cmd_callgraphX" -> "utils__run_pyan__build_exclude_args" [style="solid",  color="#000000"];
+        "utils__run_pyan__cmd_callgraphX" -> "utils__run_pyan__render_svg" [style="solid",  color="#000000"];
+        "utils__run_pyan__cmd_callgraphX" -> "utils__run_pyan__run" [style="solid",  color="#000000"];
+        "utils__run_pyan__cmd_modules" -> "utils__run_pyan__build_exclude_args" [style="solid",  color="#000000"];
+        "utils__run_pyan__cmd_modules" -> "utils__run_pyan__render_svg" [style="solid",  color="#000000"];
+        "utils__run_pyan__cmd_modules" -> "utils__run_pyan__run" [style="solid",  color="#000000"];
+        "utils__run_pyan__cmd_overview" -> "utils__run_pyan__build_exclude_args" [style="solid",  color="#000000"];
+        "utils__run_pyan__cmd_overview" -> "utils__run_pyan__render_svg" [style="solid",  color="#000000"];
+        "utils__run_pyan__cmd_overview" -> "utils__run_pyan__run" [style="solid",  color="#000000"];
+        "utils__run_pyan__main" -> "utils__run_pyan__cmd_callgraphX" [style="solid",  color="#000000"];
+        "utils__run_pyan__main" -> "utils__run_pyan__cmd_fix_bom" [style="solid",  color="#000000"];
+        "utils__run_pyan__main" -> "utils__run_pyan__cmd_modules" [style="solid",  color="#000000"];
+        "utils__run_pyan__main" -> "utils__run_pyan__cmd_overview" [style="solid",  color="#000000"];
+        "utils__run_pyan__main" -> "utils__run_pyan__setup_logging" [style="solid",  color="#000000"];
+        "utils__run_pyan__render_svg" -> "utils__run_pyan__find_dot" [style="solid",  color="#000000"];
+        "utils__run_pyan__render_svg" -> "utils__run_pyan__run" [style="solid",  color="#000000"];
+    }

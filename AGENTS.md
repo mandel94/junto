@@ -92,9 +92,10 @@ sys.path.insert(0, ".")  # or str(Path(__file__).parent.parent) for relative saf
 
 ## Streamlit Multi-Page Navigation
 
-- Pages are lazy-loaded from `ui/pages/` when selected in sidebar
-- Main app (`ui/app.py`) does routing; pages are: `daily.py`, `bookmarked.py`, `history.py`, `profile.py`, `stats.py`
+- Navigation is declared via `st.navigation` + `st.Page` in `ui/app.py`; calling it disables Streamlit's auto-discovery of `pages/` folders (no duplicate native nav)
+- Pages are modules under `ui/pages/` exposing `run()`; they are wired to `st.Page(<module>.run, title=..., url_path=...)`
 - Session state persists across page switches; DB connection opened fresh per page load
+- `_has_profile()` is intentionally **not** cached: it must reflect the DB right after onboarding completes in the same session
 
 ## Operators & Maintenance
 
@@ -108,4 +109,4 @@ sys.path.insert(0, ".")  # or str(Path(__file__).parent.parent) for relative saf
 - **Add a dependency** -> `requirements.txt` (no lock file; pinned versions)
 - **Add a database table** -> edit `db/schema.sql` and apply manually (`psql junto < db/schema.sql`)
 - **Add a config param** -> add to `config/settings.yaml` and read via `yaml.safe_load()`
-- **Add a UI page** -> create `ui/pages/new_page.py` and add to sidebar radio in `ui/app.py`
+- **Add a UI page** -> create `ui/pages/new_page.py` and add an `st.Page(new_page.run, title=...)` entry to the `st.navigation` list in `ui/app.py`

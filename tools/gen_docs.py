@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """
 gen_docs.py - Automated Module Documentation Generator
 
