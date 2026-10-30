@@ -151,7 +151,7 @@ def render_job_card(job: dict, show_rating: bool = True, card_variant: str = "ke
     matched_skills = _extract_skills(job, profile_skills, k=3)
 
     with st.container(border=True):
-        col_title, col_score = st.columns([5, 1])
+        col_title, col_score = st.columns([5, 1], vertical_alignment="center")
         with col_title:
             st.markdown(f'<div class="junto-card-title">{title}</div>', unsafe_allow_html=True)
         with col_score:
@@ -237,7 +237,7 @@ def render_job_card(job: dict, show_rating: bool = True, card_variant: str = "ke
             LABELS = {1: "😑 1", 2: "🤔 2", 3: "😶 3", 4: "👍 4", 5: "🔥 5"}
             for i, (rating, label) in enumerate(LABELS.items()):
                 with cols[i]:
-                    if st.button(label, key=f"rate_{job_id}_{rating}", use_container_width=True,
+                    if st.button(label, key=f"rate_{job_id}_{rating}", width="stretch",
                                  help=RATING_LEGEND):
                         like_r = st.session_state.get(f"like_reason_{job_id}", "").strip()
                         dislike_r = st.session_state.get(f"dislike_reason_{job_id}", "").strip()
@@ -245,13 +245,13 @@ def render_job_card(job: dict, show_rating: bool = True, card_variant: str = "ke
                         st.rerun()
 
             with cols[5]:
-                if st.button("⏭ Rimanda", key=f"skip_{job_id}", use_container_width=True,
+                if st.button("⏭ Rimanda", key=f"skip_{job_id}", width="stretch",
                              help=f"Non lo valuti ora: ricompare nel digest dopo {cooldown} giorni."):
                     st.session_state["pending_skip"] = job_id
                     st.rerun()
 
             with cols[6]:
-                if st.button("🔖 Salva", key=f"bookmark_{job_id}", use_container_width=True,
-                             help="Lo salvi nella pagina Bookmarked per candidarti più tardi."):
+                if st.button("🔖 Salva", key=f"bookmark_{job_id}", width="stretch",
+                             help="Lo salvi nella pagina Salvati per candidarti più tardi."):
                     st.session_state["pending_bookmark"] = job_id
                     st.rerun()

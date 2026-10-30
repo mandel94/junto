@@ -29,8 +29,9 @@ from ranking.rocchio import update_profile_embedding
 from ranking.selector import build_digest
 from ranking.scorer import get_scores
 from ui.components.job_card import render_job_card
+from ui.text import model_label
 from ingestion.refresh import get_state as refresh_state, is_running, should_refresh
-from ingestion.prep_engine import request as request_preparation
+from ingestion.prep_engine import engine_alive, request as request_preparation
 from db.profiles import db_now, get_last_refreshed
 from enrichment.extractor import enrich_top_pool
 from enrichment.background import enrich_in_background, is_pending
@@ -377,6 +378,11 @@ def _refresh_watch(profile_id: int) -> None:
     state = refresh_state(profile_id)
     if state is None:
         return
+    # Accodato o in corso ma nessun motore attivo: senza questo controllo resterebbe "In coda" per sempre
+    if (state["running"] or state.get("queued")) and not engine_alive():
+        st.error("Il motore di ricerca non è attivo, quindi la ricerca non parte. "
+                 "Il dettaglio dell'errore è nel file data/refresh/engine.log.")
+        return
     if state["running"]:
         st.info(f"🔎 {state['stage']}  ·  annunci trovati finora: {state['new_jobs']}")
         if _digest_exhausted() and _has_candidates(profile_id):
@@ -413,7 +419,7 @@ def _prepare_active_profile(profile_id: int) -> None:
 def _handle_refresh_button(profile_id: int, cfg: dict) -> None:
     """Pulsante manuale: rispetta il limite di frequenza per profilo."""
     if is_running(profile_id):
-        st.info("Un aggiornamento è già in corso per questo profilo.")
+        st.info("Una ricerca è già in corso per questo profilo.")
         return
     if not should_refresh(profile_id, cfg):
         last = get_last_refreshed(profile_id)
@@ -421,9 +427,10 @@ def _handle_refresh_button(profile_id: int, cfg: dict) -> None:
         remaining = timedelta(hours=min_hours) - (db_now() - last)
         minutes = max(int(remaining.total_seconds() // 60), 1)
         st.warning(f"Gli annunci di questo profilo sono stati aggiornati da poco. "
-                   f"Puoi riaggiornarli tra circa {minutes // 60} h {minutes % 60} min.")
+                   f"Puoi cercarne di nuovi tra circa {minutes // 60} h {minutes % 60} min.")
         return
     request_preparation([profile_id], priority=profile_id)
+    st.toast("Ricerca avviata: i nuovi annunci compaiono qui in alto.")
 
 
 def _ensure_keypoints_in_background(job: dict) -> dict:
@@ -490,7 +497,7 @@ def _handle_pending_actions(profile_id: int, session_id: int) -> None:
     if "pending_bookmark" in st.session_state:
         job_id = st.session_state.pop("pending_bookmark")
         _save_bookmark(job_id, session_id, profile_id)
-        st.toast("Salvato nei bookmark 🔖 (lo trovi nella pagina Bookmarked)")
+        st.toast("Salvato 🔖 (lo trovi nella pagina Salvati)")
 
 
 def _advance_buffer() -> None:
@@ -502,12 +509,11 @@ def _advance_buffer() -> None:
 # ─── pagina ───────────────────────────────────────────────────────────────────
 
 def _render_refresh_header(profile_id, profile_text, onboarding_answers, cfg) -> None:
-    col_title, col_btn = st.columns([4, 2])
+    col_title, col_btn = st.columns([4, 2], vertical_alignment="center")
     with col_title:
-        st.title("📋 Daily Digest")
+        st.title("📋 Digest di oggi")
     with col_btn:
-        st.write("")
-        clicked = st.button("🔄 Cerca nuovi annunci", use_container_width=True, key="refresh_btn",
+        clicked = st.button("🔄 Cerca nuovi annunci", width="stretch", key="refresh_btn",
                             help="Cerca nuovi annunci per questo profilo (al massimo una volta ogni 6 ore).")
     # Fuori dalla colonna: il pannello di avanzamento deve avere tutta la larghezza
     if clicked:
@@ -529,7 +535,7 @@ def _render_empty_state(message: str) -> None:
 def run() -> None:
     profile = _get_profile()
     if not profile:
-        st.title("📋 Daily Digest")
+        st.title("📋 Digest di oggi")
         st.warning("Nessun profilo selezionato. Scegline uno dalla sidebar.")
         return
 
@@ -588,7 +594,7 @@ def run() -> None:
 
     # ── sidebar: distribuzione voti di oggi ───────────────────────────────────
     with st.sidebar:
-        st.caption(f"Modello: **{model_phase.upper()}**")
+        st.caption(f"Modello: **{model_label(model_phase)}**")
         if today_ratings:
             st.divider()
             st.caption("Voti dati oggi")
@@ -616,15 +622,14 @@ def run() -> None:
     # ── contatore unico (solo nel main, non più duplicato in sidebar) ────────
     st.progress(idx / total, text=f"Annuncio {idx + 1} di {total} di questo digest")
     st.caption(
-        "«Top X%» indica quanto l'annuncio è in alto tra quelli in attesa: "
-        "Top 5% significa tra i migliori 5%."
+        "«Top 5%» vuol dire che l'annuncio è tra il 5% di quelli in attesa che ti corrispondono di più."
     )
 
     if "last_action" in st.session_state:
         last = st.session_state["last_action"]
         col_u, _ = st.columns([2, 5])
         with col_u:
-            if st.button("↶ Annulla l'ultimo voto", key="undo_btn", use_container_width=True,
+            if st.button("↶ Annulla l'ultimo voto", key="undo_btn", width="stretch",
                          help="Riporta l'annuncio precedente nel digest e ripristina il voto precedente."):
                 st.session_state["pending_undo"] = True
                 st.rerun()

@@ -14,6 +14,14 @@ _NBSP = re.compile(r"[  ]")
 _SPACES = re.compile(r"[ \t]+")
 _BLANK_LINES = re.compile(r"\n{3,}")
 
+# Nomi del modello di ranking per l'interfaccia. "rocchio" e "lightgbm" sono i nomi tecnici.
+_MODEL_LABELS = {"rocchio": "base", "lgbm": "avanzato", "lightgbm": "avanzato"}
+
+
+def model_label(phase: str | None) -> str:
+    """Nome leggibile del modello di ranking: 'base' (Rocchio) o 'avanzato' (LightGBM)."""
+    return _MODEL_LABELS.get((phase or "").lower(), phase or "—")
+
 
 def clean_text(value) -> str:
     """Testo semplice pronto per essere mostrato. Mai None."""

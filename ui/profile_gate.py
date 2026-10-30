@@ -10,6 +10,7 @@ import html
 import streamlit as st
 
 from db.profiles import list_profiles, set_active_profile
+from ui.text import model_label
 
 COLUMNS = 4
 
@@ -41,7 +42,8 @@ def render_gate() -> None:
         cols = st.columns(COLUMNS)
         for col, (kind, profile) in zip(cols, row):
             with col:
-                with st.container(border=True):
+                # height="stretch": tutte le card della riga hanno la stessa altezza
+                with st.container(border=True, height="stretch"):
                     if kind == "profile":
                         name = profile.name
                         st.markdown(
@@ -49,18 +51,19 @@ def render_gate() -> None:
                             f'<div class="junto-gate-name">{html.escape(name)}</div>',
                             unsafe_allow_html=True,
                         )
-                        st.caption(f"Modello: {profile.model_phase.upper()}")
+                        st.caption(f"Modello {model_label(profile.model_phase)}")
                         if st.button("Entra", key=f"enter_{profile.id}", type="primary",
-                                     use_container_width=True):
+                                     width="stretch"):
                             set_active_profile(profile.id)
                             st.rerun()
                     else:
+                        # nome e caption su una riga sola, come nelle card dei profili: stessa altezza
                         st.markdown(
                             '<div class="junto-avatar junto-avatar--add">+</div>'
-                            '<div class="junto-gate-name">Aggiungi profilo</div>',
+                            '<div class="junto-gate-name">Nuovo profilo</div>',
                             unsafe_allow_html=True,
                         )
-                        st.caption("Un nuovo profilo parte da zero, con un suo archivio di voti.")
-                        if st.button("Crea", key="create_profile_btn", use_container_width=True):
+                        st.caption("Da zero")
+                        if st.button("Crea", key="create_profile_btn", width="stretch"):
                             st.session_state["creating_profile"] = True
                             st.rerun()

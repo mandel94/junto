@@ -66,7 +66,7 @@ def _remove_bookmark(job_id: int, profile_id: int) -> None:
 
 
 def run() -> None:
-    st.title("🔖 Bookmarked")
+    st.title("🔖 Salvati")
 
     profile = get_active_profile()
     if profile is None:
@@ -75,7 +75,7 @@ def run() -> None:
     profile_id = profile.id
     jobs = _load_bookmarked(profile_id)
     if not jobs:
-        st.info("Nessun job salvato. Premi 🔖 Salva durante il Daily Digest.")
+        st.info("Nessun job salvato. Premi 🔖 Salva nel Digest di oggi.")
         return
 
     st.caption(f"{len(jobs)} job salvati. Segna qui le candidature inviate; "

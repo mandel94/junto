@@ -47,6 +47,15 @@ h1, h2, h3, .junto-card-title {{
 [data-testid="stMetricValue"] {{
   font-family: var(--font-mono) !important;
 }}
+/* testo di lettura: stesso font del tema, 16px (Streamlit usa 14px di default) */
+[data-testid="stMarkdownContainer"], [data-testid="stCaptionContainer"],
+[data-testid="stWidgetLabel"], button {{
+  font-family: var(--font-body) !important;
+}}
+[data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li {{
+  font-size: 1rem;
+  line-height: 1.6;
+}}
 :focus-visible {{
   outline: 2px solid var(--focus) !important;
   outline-offset: 2px;
@@ -123,6 +132,10 @@ h1, h2, h3, .junto-card-title {{
   border: 1px solid var(--border);
   font-weight: 500;
 }}
+.junto-brand {{
+  font-family: var(--font-display); font-size: 1.5rem; font-weight: 700;
+  color: var(--text); margin: 0 0 var(--space-1) 0;
+}}
 .junto-badge-caption {{
   color: var(--text-muted);
   font-size: 0.72rem;
@@ -150,6 +163,8 @@ h1, h2, h3, .junto-card-title {{
 .junto-gate-name {{
   text-align: center; font-weight: 700; font-size: 1.05rem; color: var(--text);
   margin-bottom: var(--space-1);
+  /* due righe di altezza minima: le card con nome su una riga restano allineate a quelle con nome su due */
+  min-height: 2.6em; display: flex; align-items: center; justify-content: center;
 }}
 
 /* ── bottoni nativi di Streamlit (solo forma, i colori vengono da config.toml) ── */

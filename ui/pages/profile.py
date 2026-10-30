@@ -71,9 +71,9 @@ def run() -> None:
     col_phase, col_fb = st.columns(2)
     with col_phase:
         if phase == "lgbm":
-            st.success(f"🤖 Modello attivo: **LightGBM**")
+            st.success("Modello attivo: **avanzato** (LightGBM). Impara dai tuoi voti.")
         else:
-            st.info(f"📐 Modello attivo: **Rocchio** (serve almeno 30 feedback)")
+            st.info("Modello attivo: **base** (Rocchio). Il modello avanzato si attiva con almeno 30 valutazioni.")
     with col_fb:
         st.metric("Feedback totali", fb_count, delta=None)
 
@@ -91,17 +91,17 @@ def run() -> None:
     with col_a:
         st.markdown(f"**Ruolo:** {answers.get('current_role', '—')}")
         st.markdown(f"**Esperienza:** {answers.get('experience_years', '—')}")
-        st.markdown(f"**Seniority target:** {answers.get('seniority_target', '—')}")
+        st.markdown(f"**Livello cercato:** {answers.get('seniority_target', '—')}")
         st.markdown(f"**Modalità:** {answers.get('work_mode', '—')}")
-        st.markdown(f"**Location:** {answers.get('location', '—')}")
+        st.markdown(f"**Città o area:** {answers.get('location', '—')}")
     with col_b:
         sal_min = answers.get("salary_min") or 0
         sal_max = answers.get("salary_max") or 0
         if sal_min or sal_max:
             st.markdown(f"**Stipendio:** {int(sal_min)//1000}k–{int(sal_max)//1000}k €")
         st.markdown(f"**Settori:** {', '.join(answers.get('industries', [])) or '—'}")
-        st.markdown(f"**Dim. aziendale:** {', '.join(answers.get('company_size', [])) or '—'}")
-        st.markdown(f"**Relocation:** {answers.get('relocation', '—')}")
+        st.markdown(f"**Dimensione azienda:** {', '.join(answers.get('company_size', [])) or '—'}")
+        st.markdown(f"**Disponibile a trasferirsi:** {answers.get('relocation', '—')}")
 
     # ── competenze come tag ────────────────────────────────────────────────────
     skills_raw = answers.get("skills", "")

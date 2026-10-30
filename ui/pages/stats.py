@@ -94,27 +94,28 @@ def run() -> None:
     # ── Retrain Model: nel pannello principale (anche senza dati ancora) ──────
     st.subheader("🤖 Modello di ranking")
     st.markdown(
-        f"Oggi il ranking usa **Rocchio**. Con almeno **{min_feedback_to_train} valutazioni** "
-        "puoi addestrare **LightGBM**: si attiva solo se il test di qualità è migliore di quello attuale."
+        "Oggi il ranking usa il modello **base** (Rocchio). Con almeno "
+        f"**{min_feedback_to_train} valutazioni** puoi addestrare il modello **avanzato** (LightGBM): "
+        "si attiva solo se risulta più preciso di quello attuale."
     )
     if feedback_count < min_feedback_to_train:
         st.button(
-            f"🔒 Addestra LightGBM ({feedback_count}/{min_feedback_to_train} valutazioni)",
+            f"🔒 Addestra il modello avanzato ({feedback_count}/{min_feedback_to_train} valutazioni)",
             disabled=True,
-            help=f"Servono almeno {min_feedback_to_train} valutazioni.",
         )
+        st.caption(f"Ti mancano ancora {min_feedback_to_train - feedback_count} valutazioni per sbloccarlo.")
     elif st.button(
-        f"🚀 Addestra LightGBM ({feedback_count} valutazioni)",
+        f"🚀 Addestra il modello avanzato ({feedback_count} valutazioni)",
         key="retrain_model_btn",
     ):
         if profile_id:
-            with st.spinner("Addestramento LightGBM in corso…"):
+            with st.spinner("Addestramento del modello avanzato in corso…"):
                 try:
                     improved = maybe_retrain(profile_id, min_feedback=min_feedback_to_train)
                     if improved:
-                        st.success("Nuovo modello LightGBM salvato: il ranking ora usa LightGBM.")
+                        st.success("Modello avanzato salvato: il ranking ora lo usa.")
                     else:
-                        st.info("Il nuovo modello non è migliore di quello attuale: resta attivo Rocchio.")
+                        st.info("Il nuovo modello non è più preciso di quello attuale: resta attivo il modello base.")
                 except Exception as e:
                     st.error(f"Errore durante l'addestramento: {str(e)}")
         else:
@@ -122,7 +123,7 @@ def run() -> None:
     st.divider()
 
     if df.empty:
-        st.info("Nessun dato ancora. Valuta qualche annuncio nel Daily Digest per vedere le statistiche.")
+        st.info("Nessun dato ancora. Valuta qualche annuncio nel Digest di oggi per vedere le statistiche.")
         return
 
     RATING_EMOJI = {1: "😑 1", 2: "🤔 2", 3: "😶 3", 4: "👍 4", 5: "🔥 5"}
@@ -136,7 +137,7 @@ def run() -> None:
         st.metric("Piaciuti (≥4)", liked)
     with col3:
         bookmarked = int(df["was_bookmarked"].sum())
-        st.metric("Bookmarked", bookmarked)
+        st.metric("Salvati", bookmarked)
     with col4:
         applied = int(df["was_applied"].sum())
         st.metric("Candidature", applied)
@@ -157,7 +158,7 @@ def run() -> None:
         labels={"label": "Rating", "count": "Numero job"},
     )
     fig_dist.update_layout(showlegend=False, coloraxis_showscale=False)
-    st.plotly_chart(fig_dist, use_container_width=True)
+    st.plotly_chart(fig_dist)
 
     # ── rating nel tempo ──────────────────────────────────────────────────────
     st.subheader("Rating nel tempo")
@@ -175,7 +176,7 @@ def run() -> None:
         markers=True,
         labels={"rated_date": "Data", "count": "Job", "label": "Rating"},
     )
-    st.plotly_chart(fig_time, use_container_width=True)
+    st.plotly_chart(fig_time)
 
     # ── fonti ─────────────────────────────────────────────────────────────────
     st.subheader("Fonti migliori (media rating)")
@@ -199,7 +200,7 @@ def run() -> None:
     )
     fig_src.update_traces(texttemplate="%{text} job", textposition="outside")
     fig_src.update_layout(coloraxis_showscale=False, yaxis_range=[0, 5.5])
-    st.plotly_chart(fig_src, use_container_width=True)
+    st.plotly_chart(fig_src)
 
     # ── remoto vs presenza ────────────────────────────────────────────────────
     col_l, col_r = st.columns(2)
@@ -212,7 +213,7 @@ def run() -> None:
         remote_counts = remote_df["modalità"].value_counts().reset_index()
         remote_counts.columns = ["modalità", "count"]
         fig_rem = px.pie(remote_counts, names="modalità", values="count", hole=0.4)
-        st.plotly_chart(fig_rem, use_container_width=True)
+        st.plotly_chart(fig_rem)
 
     with col_r:
         st.subheader("Sessioni nel tempo")
@@ -224,6 +225,6 @@ def run() -> None:
                 barmode="overlay",
                 labels={"session_date": "Data", "value": "Job", "variable": ""},
             )
-            st.plotly_chart(fig_sess, use_container_width=True)
+            st.plotly_chart(fig_sess)
         else:
             st.info("Nessuna sessione registrata.")

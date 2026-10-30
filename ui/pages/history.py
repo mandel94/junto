@@ -113,7 +113,7 @@ def run() -> None:
 
     if not jobs:
         st.info("Nessuna valutazione per i filtri selezionati. "
-                "Valuta qualche annuncio nel Daily Digest per vederlo qui.")
+                "Valuta qualche annuncio nel Digest di oggi per vederlo qui.")
         return
 
     RATING_EMOJI = {1: "😑", 2: "🤔", 3: "😶", 4: "👍", 5: "🔥"}

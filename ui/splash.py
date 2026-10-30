@@ -17,7 +17,7 @@ SPLASH_SECONDS = 1.6
 _SPLASH_CSS = f"""
 <style>
 .junto-splash {{
-  position: fixed; inset: 0; z-index: 9999;
+  position: fixed; inset: 0; z-index: 2147483000;  /* sopra sidebar e header di Streamlit */
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   background: var(--background);
   color: var(--text);
@@ -57,7 +57,7 @@ def _splash_html() -> str:
         + '<div class="junto-splash" role="status" aria-live="polite">'
         + '<div class="logo">🔍</div>'
         + f"<h1>{html.escape('Junto')}</h1>"
-        + f'<div class="sub">{html.escape("Il tuo agente di ricerca lavoro")}</div>'
+        + f'<div class="sub">{html.escape("Il tuo agente per la ricerca di lavoro")}</div>'
         + '<div class="ring"></div>'
         + "</div>"
     )
