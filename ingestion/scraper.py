@@ -130,7 +130,11 @@ def scrape_and_store(
             _log_sample_rows(df, query)
 
         if save_raw:
-            _save_dataframe(df, i, query)
+            # Il file raw serve solo per il debug: se non si scrive, la ricerca va avanti lo stesso
+            try:
+                _save_dataframe(df, i, query)
+            except Exception:  # noqa: BLE001
+                logger.warning("Could not save raw DataFrame for query '%s'", query, exc_info=True)
 
         if dry_run:
             logger.info("Dry-run: skipping DB insert for query '%s'", query)
