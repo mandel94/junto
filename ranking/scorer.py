@@ -3,7 +3,6 @@ Scoring dei job: cosine similarity (fase Rocchio) o LightGBM (fase lgbm).
 La funzione pubblica principale è get_scores(profile_id).
 """
 import logging
-import pickle
 from datetime import date as date_type
 import streamlit as st
 
@@ -14,6 +13,7 @@ from app_config import load_settings
 from ranking.freshness import freshness_clause
 from db.connection import get_connection, vec_to_list
 from ranking.features import SOURCE_MAP, seniority_match
+from ranking.lgbm_client import predict as predict_lgbm
 
 logger = logging.getLogger(__name__)
 
@@ -65,9 +65,13 @@ def get_scores(profile_id: int) -> dict[int, float]:
             blob = _load_lgbm_blob(conn, profile_id)
             if blob:
                 conn.close()
-                result = _score_lgbm(job_ids, profile_embedding, blob, profile_data)
-                logger.info("LightGBM scoring complete: %d scores computed", len(result))
-                return result
+                try:
+                    result = _score_lgbm(job_ids, profile_embedding, blob, profile_data)
+                    logger.info("LightGBM scoring complete: %d scores computed", len(result))
+                    return result
+                except Exception:
+                    # Il digest deve comunque mostrarsi: si ripiega su Rocchio e l'errore resta nel log
+                    logger.error("LightGBM scoring failed, falling back to Rocchio", exc_info=True)
             else:
                 logger.warning("LightGBM blob not found, falling back to Rocchio")
 
@@ -148,7 +152,6 @@ def _score_lgbm(
     profile_data: dict,
 ) -> dict[int, float]:
     logger.debug("Scoring %d jobs using LightGBM model", len(job_ids))
-    model = pickle.loads(model_blob)
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -203,7 +206,7 @@ def _score_lgbm(
 
     X = pd.DataFrame(features, columns=FEATURE_COLS)
     logger.debug("Making predictions with LightGBM")
-    preds = model.predict(X)
+    preds = predict_lgbm(model_blob, X.to_numpy(dtype=float))
     result = {job_id: float(score) for job_id, score in zip(ids, preds)}
     logger.debug("LightGBM: computed scores for %d jobs", len(result))
     return result

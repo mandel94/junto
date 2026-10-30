@@ -13,6 +13,7 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 from db.connection import get_connection
+from db.profiles import has_model_checkpoint, set_model_phase
 
 
 def _load_profile(profile_id: int) -> dict | None:
@@ -49,6 +50,37 @@ def _feedback_count(profile_id: int) -> int:
     return int(count)
 
 
+MODEL_OPTIONS = {"rocchio": "Base (Rocchio)", "lgbm": "Avanzato (LightGBM)"}
+
+
+def _on_model_change(profile_id: int, key: str) -> None:
+    choice = st.session_state[key]
+    if choice == "lgbm" and not has_model_checkpoint(profile_id):
+        # Il modello avanzato va prima addestrato (pagina Statistiche): intanto resta il base
+        st.session_state[key] = "rocchio"
+        st.toast("Il modello avanzato non è ancora addestrato: resta attivo il base.")
+        return
+    set_model_phase(profile_id, choice)
+
+
+def _model_selector(profile_id: int, phase: str) -> None:
+    key = f"model_choice_{profile_id}"
+    st.radio(
+        "Modello di ranking",
+        options=list(MODEL_OPTIONS),
+        format_func=MODEL_OPTIONS.get,
+        index=list(MODEL_OPTIONS).index(phase) if phase in MODEL_OPTIONS else 0,
+        horizontal=True,
+        key=key,
+        on_change=_on_model_change,
+        args=(profile_id, key),
+    )
+    st.caption(
+        "Il base confronta gli annunci con il tuo profilo. L'avanzato impara dai tuoi voti "
+        "e va addestrato dalla pagina Statistiche."
+    )
+
+
 def run() -> None:
     from db.profiles import get_active_profile, delete_profile, clear_active_profile
     active = get_active_profile()
@@ -65,15 +97,12 @@ def run() -> None:
 
     answers: dict = profile["onboarding_answers"] or {}
 
-    # ── badge stato modello ────────────────────────────────────────────────────
+    # ── modello di ranking scelto dall'utente ──────────────────────────────────
     phase = profile["model_phase"]
     fb_count = _feedback_count(active.id)
     col_phase, col_fb = st.columns(2)
     with col_phase:
-        if phase == "lgbm":
-            st.success("Modello attivo: **avanzato** (LightGBM). Impara dai tuoi voti.")
-        else:
-            st.info("Modello attivo: **base** (Rocchio). Il modello avanzato si attiva con almeno 30 valutazioni.")
+        _model_selector(active.id, phase)
     with col_fb:
         st.metric("Feedback totali", fb_count, delta=None)
 

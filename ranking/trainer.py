@@ -4,10 +4,8 @@ Viene eseguito dal cron weekly_retrain.sh.
 Salva il modello nel DB solo se NDCG@10 supera il checkpoint precedente.
 """
 import logging
-import pickle
 from datetime import date as date_type
 
-import lightgbm as lgb
 import numpy as np
 import pandas as pd
 from sklearn.metrics import ndcg_score
@@ -15,6 +13,7 @@ from sklearn.model_selection import train_test_split
 
 from db.connection import get_connection, vec_to_list
 from ranking.features import SOURCE_MAP, seniority_match
+from ranking.lgbm_client import train as train_lgbm
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +28,14 @@ FEATURE_COLS = [
 ]
 
 RATING_TO_TARGET = {1: -1.0, 2: -0.5, 3: 0.0, 4: 0.5, 5: 1.0}
+
+LGBM_PARAMS = {
+    "n_estimators": 200,
+    "learning_rate": 0.05,
+    "max_depth": 5,
+    "random_state": 42,
+    "verbose": -1,
+}
 
 
 def maybe_retrain(profile_id: int, min_feedback: int = 30) -> bool:
@@ -72,17 +79,10 @@ def maybe_retrain(profile_id: int, min_feedback: int = 30) -> bool:
         )
 
         logger.info("Training LightGBM model with %d samples", len(X_train))
-        model = lgb.LGBMRegressor(
-            n_estimators=200,
-            learning_rate=0.05,
-            max_depth=5,
-            random_state=42,
-            verbose=-1,
-        )
-        model.fit(X_train, y_train)
+        # Addestramento in un processo separato (ranking/lgbm_client.py): vedi lgbm_worker.py
+        model_blob, preds_val = train_lgbm(X_train, y_train, X_val, LGBM_PARAMS)
         logger.debug("Model training complete")
 
-        preds_val = model.predict(X_val)
         ndcg = _compute_ndcg(y_val, preds_val)
         logger.info("New model validation NDCG@10=%.4f (total feedback=%d)", ndcg, count)
 
@@ -99,22 +99,18 @@ def maybe_retrain(profile_id: int, min_feedback: int = 30) -> bool:
 
         if ndcg > prev_ndcg:
             logger.info("Model improved (%.4f > %.4f). Saving checkpoint.", ndcg, prev_ndcg)
-            model_blob = pickle.dumps(model)
             with conn.cursor() as cur:
                 cur.execute(
                     "INSERT INTO model_checkpoints (profile_id, feedback_count, model_blob, val_ndcg) VALUES (%s, %s, %s, %s)",
                     (profile_id, count, model_blob, ndcg),
                 )
-                cur.execute(
-                    "UPDATE user_profile SET model_phase = 'lgbm', updated_at = now() WHERE id = %s",
-                    (profile_id,),
-                )
             conn.commit()
-            logger.info("Checkpoint saved and model_phase switched to 'lgbm'")
+            # Il modello attivo non cambia qui: lo sceglie l'utente dalla pagina Profilo
+            logger.info("Checkpoint saved. Active model unchanged (chosen by the user).")
             return True
         else:
             logger.info(
-                "Model did not improve (%.4f <= %.4f). Keeping Rocchio phase.", ndcg, prev_ndcg
+                "Model did not improve (%.4f <= %.4f). Checkpoint not saved.", ndcg, prev_ndcg
             )
             return False
 

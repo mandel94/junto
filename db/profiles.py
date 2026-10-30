@@ -127,6 +127,36 @@ def touch_active(profile_id: int) -> None:
         conn.close()
 
 
+MODEL_PHASES = ("rocchio", "lgbm")
+
+
+def set_model_phase(profile_id: int, phase: str) -> None:
+    """Sceglie il modello di ranking attivo ('rocchio' o 'lgbm'). Lo decide solo l'utente."""
+    if phase not in MODEL_PHASES:
+        raise ValueError(f"Modello sconosciuto: {phase!r}")
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE user_profile SET model_phase = %s, updated_at = now() WHERE id = %s",
+                (phase, profile_id),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def has_model_checkpoint(profile_id: int) -> bool:
+    """True se per il profilo esiste almeno un modello LightGBM addestrato e salvato."""
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT EXISTS (SELECT 1 FROM model_checkpoints WHERE profile_id = %s)", (profile_id,))
+            return bool(cur.fetchone()[0])
+    finally:
+        conn.close()
+
+
 def mark_refreshed(profile_id: int) -> None:
     """Registra uno scraping completato per il profilo (base del limite di frequenza)."""
     conn = get_connection()

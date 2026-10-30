@@ -94,9 +94,10 @@ def run() -> None:
     # ── Retrain Model: nel pannello principale (anche senza dati ancora) ──────
     st.subheader("🤖 Modello di ranking")
     st.markdown(
-        "Oggi il ranking usa il modello **base** (Rocchio). Con almeno "
-        f"**{min_feedback_to_train} valutazioni** puoi addestrare il modello **avanzato** (LightGBM): "
-        "si attiva solo se risulta più preciso di quello attuale."
+        "Con almeno "
+        f"**{min_feedback_to_train} valutazioni** puoi addestrare il modello **avanzato** (LightGBM). "
+        "Il nuovo modello viene salvato solo se è più preciso del precedente. "
+        "Lo usi solo dopo averlo selezionato nella pagina Profilo."
     )
     if feedback_count < min_feedback_to_train:
         st.button(
@@ -113,9 +114,9 @@ def run() -> None:
                 try:
                     improved = maybe_retrain(profile_id, min_feedback=min_feedback_to_train)
                     if improved:
-                        st.success("Modello avanzato salvato: il ranking ora lo usa.")
+                        st.success("Modello avanzato salvato. Per usarlo, selezionalo nella pagina Profilo.")
                     else:
-                        st.info("Il nuovo modello non è più preciso di quello attuale: resta attivo il modello base.")
+                        st.info("Il nuovo modello non è più preciso di quello salvato: non è stato salvato nulla.")
                 except Exception as e:
                     st.error(f"Errore durante l'addestramento: {str(e)}")
         else:
