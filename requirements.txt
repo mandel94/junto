@@ -1,5 +1,7 @@
 # --- Scraping ---
 python-jobspy==1.1.77
+# jobspy 1.1.77 fissa numpy==1.26.3: pyarrow 18+ richiede numpy>=2, quindi resta su 17
+pyarrow>=17,<18
 
 # --- Embedding ---
 sentence-transformers>=2.7.0
