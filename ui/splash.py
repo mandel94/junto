@@ -64,8 +64,16 @@ def _splash_html() -> str:
 
 
 def show_splash() -> None:
-    """Mostra lo splash al primo caricamento della sessione. Dopo non fa nulla."""
+    """
+    Mostra lo splash al primo caricamento della sessione.
+
+    Lo slot (st.empty) c'e' sempre, anche quando lo splash non va mostrato: se il numero di
+    elementi cambiasse tra il primo caricamento e i successivi, tutti gli elementi sotto
+    scalerebbero di una posizione e Streamlit ricreerebbe i widget, azzerando quanto
+    l'utente sta scrivendo.
+    """
+    slot = st.empty()
     if st.session_state.get(SPLASH_KEY):
         return
     st.session_state[SPLASH_KEY] = True
-    st.markdown(_splash_html(), unsafe_allow_html=True)
+    slot.markdown(_splash_html(), unsafe_allow_html=True)

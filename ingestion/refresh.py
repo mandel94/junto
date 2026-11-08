@@ -13,7 +13,7 @@ Stato e lavoro di preparazione per profilo.
 import json
 import logging
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from app_config import load_settings
@@ -97,27 +97,73 @@ def should_refresh(profile_id: int, cfg: dict | None = None, now: datetime | Non
     return is_stale(get_last_refreshed(profile_id), now, min_hours)
 
 
+PHASE_LABELS = {
+    "search": "Cerco nuovi annunci",
+    "analyze": "Analizzo gli annunci trovati",
+    "keypoints": "Preparo i punti chiave",
+}
+
+
+def _span(scrape: bool, enrich: bool) -> dict[str, tuple[float, float]]:
+    """Quota della barra di avanzamento di ogni fase, in base alle fasi che davvero si eseguono."""
+    if scrape and enrich:
+        return {"search": (0.0, 0.75), "analyze": (0.75, 0.8), "keypoints": (0.8, 1.0)}
+    if scrape:
+        return {"search": (0.0, 0.9), "analyze": (0.9, 1.0)}
+    return {"keypoints": (0.0, 1.0)}
+
+
+def estimate(state: dict, now_ts: float) -> tuple[float, float | None]:
+    """
+    (secondi trascorsi, secondi rimanenti stimati) dallo stato. La stima e' None finche' non c'e'
+    abbastanza avanzamento per essere sensata (almeno 8% e 15 s): una stima troppo presto
+    sarebbe sbagliata e salterebbe.
+    """
+    started = state.get("started_ts")
+    if not started and isinstance(state.get("started_at"), datetime) and state.get("running"):
+        # stato scritto da un motore precedente: started_at e' l'ora del database, in UTC
+        started = state["started_at"].replace(tzinfo=timezone.utc).timestamp()
+    if not started:
+        return 0.0, None
+    elapsed = max(now_ts - float(started), 0.0)
+    fraction = float(state.get("progress") or 0)
+    if fraction < 0.08 or elapsed < 15:
+        return elapsed, None
+    return elapsed, elapsed * (1 - fraction) / fraction
+
+
 def run_refresh(profile_id: int, profile_text: str, answers: dict, cfg: dict, *,
-                scrape: bool = True, should_stop=None) -> str:
+                scrape: bool = True, should_stop=None, filters: dict | None = None) -> str:
     """
     Lavoro di preparazione di un profilo. Chiamato dal motore.
 
     - scrape=True: cerca nuovi annunci (query, scraping, tag, embedding).
     - should_stop(): se True, si ferma al prossimo punto sicuro e restituisce PREEMPTED
       (il profilo non risulta aggiornato, così il motore lo riprende più tardi).
+    - filters: filtri del digest; l'area geografica decide dove cerca lo scraper.
     Restituisce DONE, PREEMPTED o FAILED.
     """
+    import time
+
     from enrichment.extractor import enrich_top_pool
     from enrichment.heuristic import tag_unprocessed_jobs
     from ingestion.query_generator import generate_queries
     from ingestion.scraper import scrape_and_store
+    from ranking.filters import GEO_AREAS, normalize, search_locations
 
     scraping = cfg.get("scraping", {})
     enrichment = cfg.get("enrichment", {})
     stop = should_stop or (lambda: False)
+    enrich = bool(enrichment.get("llm_enabled", True))
+    spans = _span(scrape, enrich)
 
     def progress(msg: str) -> None:
         _write(profile_id, stage=msg)
+
+    def advance(phase: str, part: float) -> None:
+        """Porta la barra nella fase indicata; part (0..1) e' il punto raggiunto dentro la fase."""
+        lo, hi = spans[phase]
+        _write(profile_id, phase=phase, progress=round(lo + (hi - lo) * min(max(part, 0.0), 1.0), 3))
 
     def preempted() -> str:
         _write(profile_id, running=False, stage="In pausa: un altro profilo ha la priorità",
@@ -125,14 +171,18 @@ def run_refresh(profile_id: int, profile_text: str, answers: dict, cfg: dict, *,
         logger.info("Profile %d preempted", profile_id)
         return PREEMPTED
 
-    _write(profile_id, running=True, queued=False, new_jobs=0, error=None,
-           stage="Cerco nuovi annunci…" if scrape else "Preparo i punti chiave…",
-           started_at=db_now(), finished_at=None)
+    first_phase = "search" if scrape else "keypoints"
+    _write(profile_id, running=True, queued=False, new_jobs=0, error=None, phase=first_phase,
+           progress=0.0, stage=PHASE_LABELS[first_phase], started_at=db_now(),
+           started_ts=time.time(), finished_at=None)
     try:
         new_jobs = 0
         if scrape:
-            progress("Genero le query dal tuo profilo…")
-            queries = generate_queries(profile_text, answers)
+            f = normalize(filters)
+            where = [GEO_AREAS[a] for a in f["geo_areas"]] + f["cities"]
+            query_answers = {**answers, "location": ", ".join(where)} if where else answers
+            queries = generate_queries(profile_text, query_answers)
+            advance("search", 0.02)
             new_jobs = scrape_and_store(
                 queries,
                 results_per_query=scraping.get("results_per_query", 50),
@@ -141,29 +191,32 @@ def run_refresh(profile_id: int, profile_text: str, answers: dict, cfg: dict, *,
                 progress_cb=lambda msg: (progress(msg), _write(profile_id, new_jobs=_count_new(profile_id))),
                 profile_id=profile_id,
                 should_stop=stop,
+                locations=search_locations(f),
+                step_cb=lambda done, total: advance("search", 0.05 + 0.95 * done / max(total, 1)),
             )
             _write(profile_id, new_jobs=new_jobs)
             if stop():
                 return preempted()
 
             if enrichment.get("heuristic_enabled", True):
-                progress("Analizzo le offerte (seniority, skill, area)…")
+                advance("analyze", 0.0)
                 skills = answers.get("skills", "")
                 skill_list = ([s.strip() for s in skills.split(",") if s.strip()]
                               if isinstance(skills, str) else list(skills or []))
                 tag_unprocessed_jobs(skill_list)
+            advance("analyze", 1.0)
 
             mark_refreshed(profile_id)
 
-        if enrichment.get("llm_enabled", True):
-            progress("Preparo i punti chiave dei primi annunci…")
+        if enrich:
+            advance("keypoints", 0.0)
             enrich_top_pool(profile_id, enrichment.get("max_llm_jobs", 40),
-                            progress_cb=lambda done, total: _write(profile_id, stage=f"Punti chiave {done}/{total}"),
+                            progress_cb=lambda done, total: advance("keypoints", done / max(total, 1)),
                             should_stop=stop)
             if stop():
                 return preempted()
 
-        _write(profile_id, running=False, stage="Pronto", finished_at=datetime.now())
+        _write(profile_id, running=False, stage="Pronto", progress=1.0, finished_at=datetime.now())
         logger.info("Profile %d prepared: %d new jobs", profile_id, new_jobs)
         return DONE
     except Exception as exc:  # noqa: BLE001 - lo stato di errore deve arrivare alla UI

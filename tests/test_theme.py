@@ -23,10 +23,8 @@ def test_theme_defines_all_required_semantic_colors(name):
 
 
 @pytest.mark.parametrize("name", sorted(THEMES))
-def test_theme_colors_are_hex_except_highlight(name):
+def test_theme_colors_are_hex(name):
     for key, value in THEMES[name]["colors"].items():
-        if key == "highlight":
-            continue  # rgba con trasparenza, usato solo come sfondo
         assert HEX.match(value), f"{name}.{key} non è #RRGGBB: {value!r}"
 
 

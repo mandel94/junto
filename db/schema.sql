@@ -1,4 +1,4 @@
--- Junto — Schema PostgreSQL
+-- Junto - Schema PostgreSQL
 -- Richiede l'estensione pgvector
 
 CREATE EXTENSION IF NOT EXISTS vector;
@@ -15,6 +15,7 @@ CREATE TABLE user_profile (
     name                TEXT,                           -- nome del profilo
     last_active_at      TIMESTAMP,                      -- ultima selezione del profilo
     last_refreshed_at   TIMESTAMP,                      -- ultimo scraping completato
+    digest_filters      JSONB NOT NULL DEFAULT '{}'::jsonb,  -- filtri applicati al digest
     created_at          TIMESTAMP DEFAULT now(),
     updated_at          TIMESTAMP DEFAULT now()
 );

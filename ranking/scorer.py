@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from app_config import load_settings
+from ranking.filters import filter_clause
 from ranking.freshness import freshness_clause
 from db.connection import get_connection, vec_to_list
 from ranking.features import SOURCE_MAP, seniority_match
@@ -102,6 +103,9 @@ def candidate_job_ids(cur, profile_id: int) -> list[int]:
     """
     cooldown_days = int(load_settings().get("digest", {}).get("skip_cooldown_days", 7))
     fresh_sql, fresh_params = freshness_clause()
+    cur.execute("SELECT digest_filters FROM user_profile WHERE id = %s", (profile_id,))
+    row = cur.fetchone()
+    filter_sql, filter_params = filter_clause(row[0] if row else None)
     cur.execute(
         """
         SELECT j.id FROM profile_jobs pj
@@ -117,8 +121,9 @@ def candidate_job_ids(cur, profile_id: int) -> list[int]:
                     AND f.rated_at < now() - make_interval(days => %s))
           )
           {fresh_sql}
-        """.format(fresh_sql=fresh_sql),
-        (profile_id, cooldown_days, *fresh_params),
+          {filter_sql}
+        """.format(fresh_sql=fresh_sql, filter_sql=filter_sql),
+        (profile_id, cooldown_days, *fresh_params, *filter_params),
     )
     return [r[0] for r in cur.fetchall()]
 

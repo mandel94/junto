@@ -5,7 +5,7 @@ Ogni profilo è un ambiente separato: vede solo i propri annunci (profile_jobs),
 i propri voti (feedback.profile_id), le proprie sessioni e il proprio modello.
 Il profilo attivo vive in st.session_state["profile_id"]: è la "sessione di login".
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 import streamlit as st
@@ -13,6 +13,10 @@ import streamlit as st
 from db.connection import get_connection
 
 ACTIVE_KEY = "profile_id"
+
+# Stato della pagina Digest legato al profilo: va ricostruito quando cambia profilo o filtri
+DIGEST_STATE_KEYS = ["digest_ids", "digest_index", "digest_session_id", "digest_scores",
+                     "prefetch_buffer", "last_action", "profile_skills", "prep_requested"]
 
 
 @dataclass(frozen=True)
@@ -22,6 +26,7 @@ class Profile:
     onboarding_answers: dict
     profile_text: str
     model_phase: str
+    digest_filters: dict = field(default_factory=dict)
 
 
 def list_profiles() -> list[Profile]:
@@ -29,7 +34,7 @@ def list_profiles() -> list[Profile]:
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT id, name, onboarding_answers, profile_text, model_phase "
+                "SELECT id, name, onboarding_answers, profile_text, model_phase, digest_filters "
                 "FROM user_profile ORDER BY id"
             )
             rows = cur.fetchall()
@@ -42,9 +47,74 @@ def list_profiles() -> list[Profile]:
             onboarding_answers=r[2] if isinstance(r[2], dict) else {},
             profile_text=r[3] or "",
             model_phase=r[4] or "rocchio",
+            digest_filters=r[5] if isinstance(r[5], dict) else {},
         )
         for r in rows
     ]
+
+
+def reset_digest_state() -> None:
+    """Dimentica il digest costruito: alla prossima apertura della pagina si ricostruisce."""
+    for key in DIGEST_STATE_KEYS:
+        st.session_state.pop(key, None)
+
+
+def update_name(profile_id: int, name: str) -> None:
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE user_profile SET name = %s, updated_at = now() WHERE id = %s",
+                        (name.strip() or "Nuovo profilo", profile_id))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def update_filters(profile_id: int, filters: dict, *, search_again: bool = False) -> None:
+    """
+    Salva i filtri del digest. Con `search_again` il profilo risulta da riaggiornare, cosi'
+    la prossima apertura (o il pulsante di ricerca) cerca annunci nelle nuove zone.
+    """
+    import json
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE user_profile SET digest_filters = %s, updated_at = now() WHERE id = %s",
+                (json.dumps(filters, ensure_ascii=False), profile_id),
+            )
+            if search_again:
+                cur.execute("UPDATE user_profile SET last_refreshed_at = NULL WHERE id = %s", (profile_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def mark_stale(profile_id: int) -> None:
+    """Il profilo risulta da riaggiornare: la prossima preparazione cerca nuovi annunci."""
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE user_profile SET last_refreshed_at = NULL WHERE id = %s", (profile_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def update_answers(profile_id: int, answers: dict, profile_text: str, embedding) -> None:
+    """Aggiorna le risposte del profilo con la nuova sintesi e il nuovo embedding."""
+    import json
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE user_profile SET onboarding_answers = %s, profile_text = %s, "
+                "profile_embedding = %s, updated_at = now() WHERE id = %s",
+                (json.dumps(answers, ensure_ascii=False), profile_text, embedding.tolist(), profile_id),
+            )
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def get_profile(profile_id: int) -> Profile | None:
@@ -66,19 +136,16 @@ def set_active_profile(profile_id: int) -> None:
     st.session_state[ACTIVE_KEY] = profile_id
     touch_active(profile_id)
     # Stato di pagina legato al profilo precedente: si ricostruisce da zero
-    for key in ["digest_ids", "digest_index", "digest_session_id", "digest_scores",
-                "prefetch_buffer", "last_action", "profile_skills", "prep_requested"]:
-        st.session_state.pop(key, None)
+    reset_digest_state()
 
 
 def clear_active_profile() -> None:
     st.session_state.pop(ACTIVE_KEY, None)
-    for key in ["digest_ids", "digest_index", "digest_session_id", "digest_scores",
-                "prefetch_buffer", "last_action", "profile_skills", "prep_requested"]:
-        st.session_state.pop(key, None)
+    reset_digest_state()
 
 
-def create_profile(name: str, answers: dict, profile_text: str, embedding) -> int:
+def create_profile(name: str, answers: dict, profile_text: str, embedding,
+                   filters: dict | None = None) -> int:
     """Crea un nuovo profilo. Non tocca quelli esistenti. Restituisce il nuovo id."""
     import json
 
@@ -88,12 +155,12 @@ def create_profile(name: str, answers: dict, profile_text: str, embedding) -> in
             cur.execute(
                 """
                 INSERT INTO user_profile (name, onboarding_answers, profile_text,
-                                          profile_embedding, model_phase)
-                VALUES (%s, %s, %s, %s, 'rocchio')
+                                          profile_embedding, model_phase, digest_filters)
+                VALUES (%s, %s, %s, %s, 'rocchio', %s)
                 RETURNING id
                 """,
                 (name.strip() or "Nuovo profilo", json.dumps(answers, ensure_ascii=False),
-                 profile_text, embedding.tolist()),
+                 profile_text, embedding.tolist(), json.dumps(filters or {}, ensure_ascii=False)),
             )
             new_id = cur.fetchone()[0]
         conn.commit()

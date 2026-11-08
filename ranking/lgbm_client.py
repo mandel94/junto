@@ -49,4 +49,5 @@ def train(X_train, y_train, X_val, params: dict) -> tuple[bytes, np.ndarray]:
 
 def predict(blob: bytes, X) -> np.ndarray:
     """Predizioni del modello serializzato da train()."""
-    return _run("predict", {"blob": blob, "X": np.asarray(X, dtype=float)})["preds"]
+    # psycopg restituisce i BYTEA come memoryview, che pickle non sa serializzare
+    return _run("predict", {"blob": bytes(blob), "X": np.asarray(X, dtype=float)})["preds"]

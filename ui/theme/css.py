@@ -95,12 +95,6 @@ h1, h2, h3, .junto-card-title {{
 .junto-keypoints li {{
   margin-bottom: var(--space-1);
 }}
-.junto-highlight {{
-  background: var(--highlight);
-  color: var(--text);
-  padding: 0 3px;
-  border-radius: 4px;
-}}
 
 /* ── badge e chip ─────────────────────────────────────── */
 .junto-badge, .junto-chip {{

@@ -1,4 +1,4 @@
-# AGENTS.md — Junto
+# AGENTS.md - Junto
 
 > Operating instructions for coding agents (OpenCode) working on this repository.
 > Read this file once per session. Do not re-read it.

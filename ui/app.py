@@ -21,7 +21,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 st.set_page_config(
-    page_title="Junto — Ricerca di lavoro",
+    page_title="Junto - Ricerca di lavoro",
     page_icon="🔍",
     layout="wide",
     # "auto": su schermi stretti la sidebar parte chiusa e non copre il contenuto
@@ -68,9 +68,19 @@ if active_profile is None:
     st.stop()
 
 # ─── navigation ───────────────────────────────────────────────────────────────
+# Slot sempre presente (anche vuoto), nella stessa posizione del gate: appena si entra in
+# un profilo, il messaggio sostituisce subito le card, prima degli import e del caricamento
+# del digest. Lo slot c'e' sempre per non spostare di una posizione gli elementi sotto.
+from ui.profile_gate import ENTERING_KEY, loading_html
+
+loading_slot = st.empty()
+entering = st.session_state.pop(ENTERING_KEY, None)
+if entering:
+    loading_slot.markdown(loading_html(entering), unsafe_allow_html=True)
+
 # st.navigation disattiva l'auto-discovery della cartella pages/ e dichiara qui
 # l'unica nav dell'app (st.Page), con etichette e ordine controllati.
-from ui.pages import digest, bookmarked, history, profile, stats
+from ui.pages import digest, bookmarked, history, profile, settings, stats
 
 nav = st.navigation(
     [
@@ -78,6 +88,7 @@ nav = st.navigation(
         st.Page(bookmarked.run, title="Salvati", icon="🔖", url_path="bookmarked"),
         st.Page(history.run, title="Storico", icon="🕘", url_path="storico"),
         st.Page(profile.run, title="Profilo", icon="👤", url_path="profilo"),
+        st.Page(settings.run, title="Impostazioni", icon="⚙️", url_path="impostazioni"),
         st.Page(stats.run, title="Statistiche", icon="📊", url_path="stats"),
     ]
 )
@@ -93,4 +104,5 @@ with st.sidebar:
         st.rerun()
 
 # Il refresh degli annunci sta nella pagina Daily Digest (dove ha effetto).
+loading_slot.empty()
 nav.run()

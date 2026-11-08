@@ -19,6 +19,7 @@ from jobspy.util import extract_salary
 from db.connection import get_connection
 from db.logging_config import get_scraper_logger
 from ingestion.embedder import embed_texts
+from ranking.filters import parse_company_size
 
 logger = get_scraper_logger()
 
@@ -74,10 +75,15 @@ def scrape_and_store(
     *,
     profile_id: int,
     should_stop=None,
+    locations: list[tuple[str, str]] | None = None,
+    step_cb=None,
 ) -> int:
     """
     Scrapa le query fornite e salva i nuovi annunci nel DB.
     Restituisce il numero di nuovi job inseriti (0 in dry_run).
+    locations: elenco di (localita', paese per Indeed); le query si alternano tra le localita'.
+    Senza, cerca in Italia.
+    step_cb(fatte, totali) è opzionale: dice quante query sono state completate.
     progress_cb(message: str) è opzionale e serve solo a mostrare l'avanzamento in UI.
     should_stop() è opzionale: se restituisce True, lo scraping si ferma prima della query
     successiva (le query già salvate restano nel DB).
@@ -101,11 +107,15 @@ def scrape_and_store(
     total_new = 0
     conn = None
 
+    places = locations or [("Italy", "italy")]
     for i, query in enumerate(queries, 1):
+        if step_cb:
+            step_cb(i - 1, len(queries))
         if should_stop and should_stop():
             logger.info("Scraping interrupted before query %d/%d", i, len(queries))
             break
-        logger.info("Scraping query %d/%d: '%s'", i, len(queries), query)
+        place, country = places[(i - 1) % len(places)]
+        logger.info("Scraping query %d/%d: '%s' in %s", i, len(queries), query, place)
         _progress(f"Cerco annunci per «{query}» ({i}/{len(queries)})")
         try:
             df = scrape_jobs(
@@ -113,8 +123,8 @@ def scrape_and_store(
                 search_term=query,
                 results_wanted=results_per_query,
                 hours_old=hours_old,
-                country_indeed="italy",
-                location="Italy",
+                country_indeed=country,
+                location=place,
                 linkedin_fetch_description=True,
             )
             logger.info("Scraped %d results for query '%s'", len(df), query)
@@ -151,6 +161,9 @@ def scrape_and_store(
         # candidati nel digest mentre le altre query sono ancora in corso.
         _progress(f"Calcolo gli embedding di «{query}»…")
         _embed_new_jobs(conn)
+
+    if step_cb:
+        step_cb(len(queries), len(queries))
 
     if dry_run:
         logger.info("Dry-run completed: no jobs inserted (raw data saved in data/raw/)")
@@ -233,6 +246,7 @@ def _upsert_jobs(conn, df: pd.DataFrame, profile_id: int) -> int:
                     "emails": _truncate(row.get("emails"), 500),
                     "salary_source": _truncate(row.get("salary_source"), 30),
                     "interval": _truncate(row.get("interval"), 20),
+                    "company_size_max": parse_company_size(row.get("company_num_employees")),
                 }.items()
                 if v
             } or None

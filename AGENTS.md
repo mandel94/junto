@@ -9,6 +9,12 @@ This project has a MkDocs wiki under `docs/`. Do NOT preload the entire `docs/` 
 - For a general system overview (only needed once per session, if at all), check `docs/architecture/overview.md`.
 - Treat loaded doc content as context, not as ground truth for volatile details: if a doc page and the actual source code disagree, the code wins, and the doc is likely stale (docs are regenerated manually, not on every change).
 
+## Writing Style (always apply)
+
+- **Never use em dashes** (the long dash character) anywhere: UI text, code comments, docstrings, docs, commit messages, replies. Use a comma, a colon, parentheses, a period or a plain hyphen instead. (En dashes in numeric ranges such as `2–5` are fine.)
+- UI text is in Italian and written for the end user: no technical jargon (no "embedding", "AI locale", "LLM", "motore" in messages the user sees). Say what is happening and how long it will take.
+- Any wait longer than a few seconds shows a progress bar with elapsed time and an estimate, not a bare spinner.
+
 ## Critical Setup & Prerequisites
 
 **Required before running anything:**

@@ -24,3 +24,15 @@ def test_train_and_predict_run_in_worker():
     assert preds.shape == (200,)
     assert np.isfinite(preds).all()
     assert np.corrcoef(preds, y)[0, 1] > 0.5
+
+
+def test_predict_accepts_memoryview_blob():
+    # Il checkpoint letto dal DB arriva come memoryview (BYTEA di psycopg), non come bytes
+    rng = np.random.default_rng(1)
+    X = rng.random((200, 7))
+    y = X[:, 0]
+
+    blob, _ = train(X[:150], y[:150], X[150:], PARAMS)
+    preds = predict(memoryview(blob), X)
+    assert preds.shape == (200,)
+    assert np.isfinite(preds).all()

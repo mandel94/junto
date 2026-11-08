@@ -1,12 +1,12 @@
-# gen_docs.py — Automated Module Documentation Generator
+# gen_docs.py - Automated Module Documentation Generator
 
 ## Overview
 
 `gen_docs.py` automatically generates documentation for Junto's modules using:
 
-1. **AST extraction** — Parses Python source files to extract classes, functions, imports, docstrings
-2. **Ollama LLM** — Qwen 2.5 synthesizes extracted structure into readable Markdown prose
-3. **Atomic pages** — One page per module in `docs/modules/`, consistent structure
+1. **AST extraction** - Parses Python source files to extract classes, functions, imports, docstrings
+2. **Ollama LLM** - Qwen 2.5 synthesizes extracted structure into readable Markdown prose
+3. **Atomic pages** - One page per module in `docs/modules/`, consistent structure
 
 No manual writing needed; documentation stays in sync with code.
 
@@ -62,7 +62,7 @@ ollama:
 **Increase timeout on slow hardware:**
 
 - **Slow laptop (2-core CPU):** 1200 seconds (20 min)
-- **Moderate desktop (4-core CPU):** 600 seconds (10 min) — default
+- **Moderate desktop (4-core CPU):** 600 seconds (10 min) - default
 - **Fast machine (8+ cores):** 300 seconds (5 min)
 
 **Estimate total runtime:**

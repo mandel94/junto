@@ -256,7 +256,8 @@ def _run_profile(profile_id: int, cfg: dict) -> str:
         return DONE
     scrape = should_refresh(profile_id, cfg)
     return run_refresh(profile_id, profile.profile_text, profile.onboarding_answers, cfg,
-                       scrape=scrape, should_stop=lambda: _should_yield(profile_id))
+                       scrape=scrape, should_stop=lambda: _should_yield(profile_id),
+                       filters=profile.digest_filters)
 
 
 def _preload_model() -> None:

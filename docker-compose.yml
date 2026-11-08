@@ -1,4 +1,4 @@
-# docker-compose.yml — PostgreSQL + pgvector for Junto (Windows)
+# docker-compose.yml - PostgreSQL + pgvector for Junto (Windows)
 # Run with: docker compose up -d
 # Stop with: docker compose down
 

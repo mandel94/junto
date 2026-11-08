@@ -118,19 +118,24 @@ def run() -> None:
 
     col_a, col_b = st.columns(2)
     with col_a:
-        st.markdown(f"**Ruolo:** {answers.get('current_role', '—')}")
-        st.markdown(f"**Esperienza:** {answers.get('experience_years', '—')}")
-        st.markdown(f"**Livello cercato:** {answers.get('seniority_target', '—')}")
-        st.markdown(f"**Modalità:** {answers.get('work_mode', '—')}")
-        st.markdown(f"**Città o area:** {answers.get('location', '—')}")
+        st.markdown(f"**Ruolo:** {answers.get('current_role', '-')}")
+        st.markdown(f"**Esperienza:** {answers.get('experience_years', '-')}")
+        st.markdown(f"**Livello cercato:** {answers.get('seniority_target', '-')}")
+        st.markdown(f"**Modalità:** {answers.get('work_mode', '-')}")
+        st.markdown(f"**Città o area:** {answers.get('location', '-')}")
     with col_b:
         sal_min = answers.get("salary_min") or 0
         sal_max = answers.get("salary_max") or 0
         if sal_min or sal_max:
             st.markdown(f"**Stipendio:** {int(sal_min)//1000}k–{int(sal_max)//1000}k €")
-        st.markdown(f"**Settori:** {', '.join(answers.get('industries', [])) or '—'}")
-        st.markdown(f"**Dimensione azienda:** {', '.join(answers.get('company_size', [])) or '—'}")
-        st.markdown(f"**Disponibile a trasferirsi:** {answers.get('relocation', '—')}")
+        st.markdown(f"**Settori:** {', '.join(answers.get('industries', [])) or '-'}")
+        st.markdown(f"**Dimensione azienda:** {', '.join(answers.get('company_size', [])) or '-'}")
+        st.markdown(f"**Disponibile a trasferirsi:** {answers.get('relocation', '-')}")
+
+    from ranking.filters import summarize
+    active_filters = summarize(active.digest_filters)
+    st.markdown("**Filtri del digest:** " + (" · ".join(active_filters) if active_filters else "nessuno")
+                + ". Si modificano dalla pagina Impostazioni.")
 
     # ── competenze come tag ────────────────────────────────────────────────────
     skills_raw = answers.get("skills", "")
@@ -138,7 +143,7 @@ def run() -> None:
         st.divider()
         st.subheader("Competenze tecniche")
         skills = [s.strip() for s in skills_raw.split(",") if s.strip()]
-        # Streamlit non ha un componente tag nativo — usiamo badge HTML
+        # Streamlit non ha un componente tag nativo - usiamo badge HTML
         badges = " ".join(f'<span class="junto-chip">{html.escape(s)}</span>' for s in skills)
         st.markdown(badges, unsafe_allow_html=True)
 
@@ -176,7 +181,7 @@ def run() -> None:
 
 def _fmt_date(val) -> str:
     if val is None:
-        return "—"
+        return "-"
     if hasattr(val, "strftime"):
         return val.strftime("%d/%m/%Y")
     return str(val)[:10]

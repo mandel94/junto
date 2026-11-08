@@ -4,18 +4,15 @@ Componente riutilizzabile: card di un annuncio.
 Riga 1: titolo + badge "Top X%" (posizione tra gli annunci in attesa)
 Riga 2: azienda · località · modalità
 Riga 3: chip con le skill del profilo presenti nell'annuncio
-Poi: punti chiave o testo evidenziato, link all'annuncio, voto.
+Poi: punti chiave, link all'annuncio, voto.
 
 Stili: classi `.junto-*` definite in ui/theme/css.py (solo variabili del tema).
 Testi: ripuliti con ui.text.clean_text, poi escapati prima di andare nell'HTML.
 """
 from datetime import date as date_type
 import html
-import re
-from functools import lru_cache
 
 import streamlit as st
-from rapidfuzz import fuzz
 
 from app_config import load_settings
 from ui.text import clean_text
@@ -72,48 +69,6 @@ def _work_mode_label(job: dict) -> str:
     return "in sede"
 
 
-# ─── helper: frasi chiave evidenziate ────────────────────────────────────────
-
-@lru_cache(maxsize=1)
-def _sentence_match_threshold() -> float:
-    """Soglia (0–100) per il match fuzzy delle frasi, da settings.yaml."""
-    return load_settings().get("enrichment", {}).get("sentence_match_threshold", 85)
-
-
-def _highlight_sentences(description: str, important: list[str]) -> str:
-    """
-    Trova le frasi chiave (estratte dall'LLM) dentro la descrizione originale con
-    RapidFuzz e le evidenzia. Restituisce HTML sicuro (tutto escapato).
-    """
-    text = description or ""
-    if not text or not important:
-        return html.escape(text)
-
-    segments = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
-    threshold = _sentence_match_threshold()
-    matched: set[int] = set()
-
-    for imp in important:
-        target = imp.strip()
-        if not target:
-            continue
-        best_idx, best_score = -1, 0.0
-        for i, seg in enumerate(segments):
-            if i in matched:
-                continue
-            score = max(fuzz.ratio(target, seg), fuzz.partial_ratio(target, seg))
-            if score > best_score:
-                best_idx, best_score = i, score
-        if best_idx >= 0 and best_score >= threshold:
-            matched.add(best_idx)
-
-    out = []
-    for i, seg in enumerate(segments):
-        safe = html.escape(seg)
-        out.append(f'<mark class="junto-highlight">{safe}</mark>' if i in matched else safe)
-    return " ".join(out)
-
-
 def _show_description_text(text: str) -> None:
     """Testo grezzo dell'annuncio: niente markdown interpretato, a capo preservati."""
     st.markdown(
@@ -124,17 +79,16 @@ def _show_description_text(text: str) -> None:
 
 # ─── card ─────────────────────────────────────────────────────────────────────
 
-def render_job_card(job: dict, show_rating: bool = True, card_variant: str = "keypoints") -> None:
+def render_job_card(job: dict, show_rating: bool = True) -> None:
     """
     Renderizza la card di un annuncio.
 
     job : colonne della tabella `jobs` + opzionali `rating`, `was_bookmarked`,
           `top_share` (percentuale: 8 = "top 8%")
     show_rating : mostra voto e azioni
-    card_variant : "keypoints" (punti chiave) oppure "highlighted" (testo con frasi evidenziate)
     """
     job_id = job["id"]
-    title = html.escape(clean_text(job.get("title")) or "—")
+    title = html.escape(clean_text(job.get("title")) or "-")
     company = html.escape(clean_text(job.get("company")) or "Azienda sconosciuta")
     location = html.escape(clean_text(job.get("location")))
     job_type = job.get("job_type") or ""
@@ -162,7 +116,7 @@ def render_job_card(job: dict, show_rating: bool = True, card_variant: str = "ke
                     unsafe_allow_html=True,
                 )
             else:
-                st.markdown('<span class="junto-badge junto-badge--muted">—</span>',
+                st.markdown('<span class="junto-badge junto-badge--muted">-</span>',
                             unsafe_allow_html=True)
 
         mode = _work_mode_label(job)
@@ -202,9 +156,8 @@ def render_job_card(job: dict, show_rating: bool = True, card_variant: str = "ke
         st.divider()
 
         keypoints = job.get("enriched_keypoints") or []
-        sentences = job.get("enriched_sentences") or []
 
-        if card_variant == "keypoints" and keypoints:
+        if keypoints:
             st.markdown('<div class="junto-section-title">Punti chiave</div>', unsafe_allow_html=True)
             items = "".join(f"<li>{html.escape(clean_text(k))}</li>" for k in keypoints)
             st.markdown(f'<ul class="junto-keypoints">{items}</ul>', unsafe_allow_html=True)
@@ -213,9 +166,6 @@ def render_job_card(job: dict, show_rating: bool = True, card_variant: str = "ke
             # mentre la card è aperta, la sezione non si richiude
             with st.expander("Leggi la descrizione", expanded=False, key=f"desc_{job_id}"):
                 _show_description_text(description or "Nessuna descrizione disponibile.")
-        elif card_variant == "highlighted" and sentences:
-            st.markdown('<div class="junto-section-title">Frasi chiave evidenziate</div>', unsafe_allow_html=True)
-            st.markdown(_highlight_sentences(description, sentences), unsafe_allow_html=True)
         else:
             st.caption("Punti chiave non ancora disponibili per questo annuncio: vedi la descrizione.")
             with st.expander("Leggi la descrizione", expanded=False, key=f"desc_{job_id}"):

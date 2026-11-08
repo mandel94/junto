@@ -1,5 +1,5 @@
 site_name: Junto
-site_description: "Job Search Agent — Single-user, self-hosted, local LLM"
+site_description: "Job Search Agent - Single-user, self-hosted, local LLM"
 site_author: "@manuel.deluzi"
 
 theme:

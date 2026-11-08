@@ -1,9 +1,7 @@
 """
 LLM-based narrative extraction for the top candidate pool.
 
-A single Ollama call produces both the key points (Variant A) and the
-verbatim important sentences (Variant B), so the extraction step is never
-duplicated. Runs only on the current top-ranked pool during the manual
+A single Ollama call per job produces the key points shown on the card. Runs only on the current top-ranked pool during the manual
 "refresh jobs" action; jobs surfaced through exploration get a
 one-at-a-time on-demand enrichment from the UI.
 """
@@ -51,18 +49,14 @@ def _llm_extract(title: str, company: str, description: str) -> dict | None:
     cfg = _load_config()
     model = cfg.get("ollama", {}).get("model", "qwen2.5")
     kp_count = cfg.get("enrichment", {}).get("key_points_count", 6)
-    s_count = cfg.get("enrichment", {}).get("sentences_count", 5)
 
     prompt = (
         "You help a user scan job postings in seconds. EXTRACT only: never invent, "
         "never paraphrase, never summarize what is not written.\n\n"
-        "Return a JSON object with exactly two keys:\n"
+        "Return a JSON object with exactly one key:\n"
         f'- "key_points": up to {kp_count} short bullets (max 12 words each) stating concrete '
         "facts actually present in the description (requirements, responsibilities, stack, "
-        "conditions). Keep the language of the description.\n"
-        f'- "important_sentences": up to {s_count} sentences copied VERBATIM from the description '
-        "(same words and punctuation, no truncation, no fixes) that best let someone decide in "
-        "seconds whether the job fits.\n\n"
+        "conditions). Keep the language of the description.\n\n"
         "Return ONLY the JSON object, no other text.\n\n"
         f"TITLE: {title or ''}\n"
         f"COMPANY: {company or ''}\n"
@@ -80,14 +74,10 @@ def _llm_extract(title: str, company: str, description: str) -> dict | None:
             return None
         data = _parse_json(content[start:end])
         key_points = [str(k).strip() for k in data.get("key_points", []) if k and str(k).strip()]
-        sentences = [str(s).strip() for s in data.get("important_sentences", []) if s and str(s).strip()]
-        if not key_points and not sentences:
+        if not key_points:
             logger.warning("LLM enrichment returned empty result")
             return None
-        return {
-            "key_points": key_points[:kp_count],
-            "important_sentences": sentences[:s_count],
-        }
+        return {"key_points": key_points[:kp_count]}
     except Exception as exc:
         logger.warning("LLM enrichment failed: %s", exc)
         return None
@@ -114,13 +104,8 @@ def _fetch_pending(job_ids: list[int]) -> list[dict]:
 def _store(conn, job_id: int, data: dict) -> None:
     with conn.cursor() as cur:
         cur.execute(
-            "UPDATE jobs SET enriched_keypoints = %s, enriched_sentences = %s, "
-            "enriched_at = now() WHERE id = %s",
-            (
-                json.dumps(data["key_points"]),
-                json.dumps(data["important_sentences"]),
-                job_id,
-            ),
+            "UPDATE jobs SET enriched_keypoints = %s, enriched_at = now() WHERE id = %s",
+            (json.dumps(data["key_points"]), job_id),
         )
     conn.commit()
 

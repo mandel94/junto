@@ -11,7 +11,7 @@ Flusso:
 import bisect
 import sys
 import logging
-import threading
+import time
 from pathlib import Path
 from datetime import timedelta, timezone, date
 
@@ -30,61 +30,17 @@ from ranking.selector import build_digest
 from ranking.scorer import get_scores
 from ui.components.job_card import render_job_card
 from ui.text import model_label
-from ingestion.refresh import get_state as refresh_state, is_running, should_refresh
+from ingestion.refresh import (
+    PHASE_LABELS, estimate, get_state as refresh_state, is_running, should_refresh,
+)
 from ingestion.prep_engine import engine_alive, request as request_preparation
-from db.profiles import db_now, get_last_refreshed
-from enrichment.extractor import enrich_top_pool
+from db.profiles import db_now, get_last_refreshed, reset_digest_state
 from enrichment.background import enrich_in_background, is_pending
 from enrichment.prefetch import PrefetchBuffer
 
 # Initialize logging for UI module
 initialize_logging()
 logger = logging.getLogger(__name__)
-
-RATING_HELP = (
-    "1 = non mi interessa · 2 = poco · 3 = nella media · "
-    "4 = interessante · 5 = perfetto per me"
-)
-
-
-# ─── stato arricchimento in background ───────────────────────────────────────
-
-_ENRICH_LOCK = threading.Lock()
-_ENRICH_STATE = {"running": False, "done": 0, "total": 0}
-
-
-def _start_background_enrichment(profile_id: int, max_jobs: int) -> None:
-    """
-    Avvia in un thread l'enrichment LLM del top pool. La UI non resta bloccata:
-    le card mostrano la descrizione grezza finché i punti chiave non sono pronti.
-    """
-    with _ENRICH_LOCK:
-        if _ENRICH_STATE["running"]:
-            return
-        _ENRICH_STATE.update(running=True, done=0, total=0)
-
-    def _progress(done: int, total: int) -> None:
-        _ENRICH_STATE.update(done=done, total=total)
-
-    def _work() -> None:
-        try:
-            enrich_top_pool(profile_id, max_jobs, progress_cb=_progress)
-        except Exception:
-            logger.warning("Background enrichment failed", exc_info=True)
-        finally:
-            _ENRICH_STATE["running"] = False
-
-    threading.Thread(target=_work, daemon=True).start()
-
-
-@st.fragment(run_every=5)
-def _enrich_status() -> None:
-    if _ENRICH_STATE["running"]:
-        done, total = _ENRICH_STATE["done"], _ENRICH_STATE["total"]
-        label = f"{done}/{total}" if total else "in avvio"
-        st.caption(f"⏳ Preparo i punti chiave degli annunci in background ({label}). "
-                   "Nel frattempo puoi già valutare.")
-
 
 # ─── helpers DB ──────────────────────────────────────────────────────────────
 
@@ -107,7 +63,7 @@ def _load_jobs(job_ids: list[int]) -> list[dict]:
             SELECT id, title, company, location, is_remote, job_type,
                    salary_min, salary_max, salary_currency, description,
                    url, date_posted, source,
-                   heuristic_tags, enriched_keypoints, enriched_sentences, enriched_at
+                   heuristic_tags, enriched_keypoints, enriched_at
             FROM jobs WHERE id = ANY(%s)
             """,
             (job_ids,),
@@ -364,42 +320,61 @@ def _digest_exhausted() -> bool:
 
 
 def _reset_digest_state() -> None:
-    for key in ["digest_ids", "digest_index", "digest_session_id", "digest_scores",
-                "prefetch_buffer", "last_action"]:
-        st.session_state.pop(key, None)
+    reset_digest_state()
+
+
+def _fmt_duration(seconds: float) -> str:
+    seconds = int(round(seconds))
+    if seconds < 60:
+        return f"{seconds} s"
+    minutes, sec = divmod(seconds, 60)
+    return f"{minutes} min {sec:02d} s"
+
+
+def _progress_text(state: dict) -> tuple[float, str]:
+    """(frazione 0..1, testo) della barra di ricerca: fase, tempo trascorso e stima."""
+    label = PHASE_LABELS.get(state.get("phase"), "Cerco nuovi annunci")
+    elapsed, remaining = estimate(state, time.time())
+    parts = [label, f"{_fmt_duration(elapsed)} trascorsi"]
+    parts.append(f"circa {_fmt_duration(max(remaining, 5))} rimanenti" if remaining is not None
+                 else "sto calcolando il tempo rimanente")
+    return min(max(float(state.get("progress") or 0), 0.0), 1.0), " · ".join(parts)
 
 
 @st.fragment(run_every=3)
 def _refresh_watch(profile_id: int) -> None:
     """
-    Mostra l'avanzamento dello scraping e aggiorna il digest in streaming:
-    se il digest è vuoto o finito e arrivano annunci, lo ricostruisce.
+    Mostra l'avanzamento della ricerca (una sola barra con tempo trascorso e stima) e
+    aggiorna il digest in streaming: se il digest è vuoto o finito e arrivano annunci, lo ricostruisce.
     """
     state = refresh_state(profile_id)
     if state is None:
         return
+    running, queued = state.get("running"), state.get("queued")
     # Accodato o in corso ma nessun motore attivo: senza questo controllo resterebbe "In coda" per sempre
-    if (state["running"] or state.get("queued")) and not engine_alive():
-        st.error("Il motore di ricerca non è attivo, quindi la ricerca non parte. "
+    if (running or queued) and not engine_alive():
+        st.error("La ricerca non può partire in questo momento. "
                  "Il dettaglio dell'errore è nel file data/refresh/engine.log.")
         return
-    if state["running"]:
-        st.info(f"🔎 {state['stage']}  ·  annunci trovati finora: {state['new_jobs']}")
+    if running:
+        fraction, text = _progress_text(state)
+        st.progress(fraction, text=text)
         if _digest_exhausted() and _has_candidates(profile_id):
             _reset_digest_state()
             st.rerun(scope="app")
         return
-    if state.get("queued"):
-        st.info(f"⏳ {state['stage']}")
+    if queued:
+        st.caption(f"In coda: {state.get('stage') or 'la ricerca parte a breve'}")
         return
     # Scraping finito: una sola ricarica per ogni conclusione
-    if st.session_state.get("refresh_reloaded") != state["finished_at"]:
-        st.session_state["refresh_reloaded"] = state["finished_at"]
+    finished = state.get("finished_at")
+    if finished is not None and st.session_state.get("refresh_reloaded") != finished:
+        st.session_state["refresh_reloaded"] = finished
         if state.get("error"):
             st.error(f"Non sono riuscito ad aggiornare gli annunci: {state['error']}. "
                      "Controlla che il database e Ollama siano attivi.")
         else:
-            st.session_state["refresh_summary"] = state["new_jobs"]
+            st.session_state["refresh_summary"] = state.get("new_jobs", 0)
         if _digest_exhausted():
             _reset_digest_state()
             st.rerun(scope="app")
@@ -520,8 +495,6 @@ def _render_refresh_header(profile_id, profile_text, onboarding_answers, cfg) ->
         _handle_refresh_button(profile_id, cfg)
     if refresh_state(profile_id) is not None:
         _refresh_watch(profile_id)
-    if _ENRICH_STATE["running"]:
-        _enrich_status()
 
 
 def _render_empty_state(message: str) -> None:
@@ -550,7 +523,7 @@ def run() -> None:
     if "digest_ids" not in st.session_state:
         if "profile_skills" not in st.session_state:
             st.session_state["profile_skills"] = _load_profile_skills(onboarding_answers)
-        with st.spinner("Seleziono i job di oggi…"):
+        with st.spinner("Preparo il digest di oggi. La prima volta può richiedere un minuto."):
             dcfg = cfg.get("digest", {})
             digest_ids = build_digest(
                 profile_id,
@@ -647,15 +620,6 @@ def run() -> None:
     _enrich_with_score(jobs, scores)
 
     jobs[0] = _ensure_keypoints_in_background(jobs[0])
-    variant = st.radio(
-        "Come vuoi leggere l'annuncio?",
-        options=["keypoints", "highlighted"],
-        format_func={"keypoints": "Punti chiave", "highlighted": "Testo evidenziato"}.get,
-        horizontal=True,
-        index=0,
-        key="card_variant",
-    )
-
-    render_job_card(jobs[0], show_rating=True, card_variant=variant)
+    render_job_card(jobs[0], show_rating=True)
     if not jobs[0].get("enriched_at") and is_pending(jobs[0]["id"]):
         _wait_for_keypoints(jobs[0]["id"])

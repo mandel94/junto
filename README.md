@@ -1,14 +1,14 @@
-# Junto — Job Search Agent (Windows Local Version)
+# Junto - Job Search Agent (Windows Local Version)
 
 Agente open source, single-user, zero-cost, self-hosted per la ricerca e il ranking personalizzato di offerte di lavoro.
 
-**Versione 2.1 — Windows 10/11 con Docker Desktop**
+**Versione 2.1 - Windows 10/11 con Docker Desktop**
 
 ---
 
 ## 🎯 Come funziona
 
-1. **Onboarding** (una sola volta): rispondi a 4 blocchi di domande — il tuo profilo viene sintetizzato dall'LLM locale (Ollama) e convertito in un embedding semantico
+1. **Onboarding** (una sola volta): rispondi a 4 blocchi di domande - il tuo profilo viene sintetizzato dall'LLM locale (Ollama) e convertito in un embedding semantico
 2. **Refresh manuale**: premi il pulsante "🔄 Aggiorna job" quando vuoi; JobSpy scrapa LinkedIn, Indeed, Glassdoor in 2–3 minuti
 3. **Daily Digest**: Streamlit ti mostra 20 job ordinati per rilevanza + 3 casuali per esplorazione; li valuti con 1–5 in < 10 minuti
 4. **Feedback loop**: ogni rating aggiorna automaticamente il vettore-profilo (Rocchio); dopo 30 feedback puoi cliccare "Retrain Modello" per passare a LightGBM
@@ -20,8 +20,8 @@ Agente open source, single-user, zero-cost, self-hosted per la ricerca e il rank
 | Layer | Tool | Note |
 |---|---|---|
 | **Scraping** | `python-jobspy` | LinkedIn + Indeed + Glassdoor |
-| **LLM locale** | Ollama — Qwen 2.5 | Query generation + onboarding synthesis |
-| **Embedding** | `sentence-transformers` — `intfloat/multilingual-e5-base` | 768 dimensioni, multilingue |
+| **LLM locale** | Ollama - Qwen 2.5 | Query generation + onboarding synthesis |
+| **Embedding** | `sentence-transformers` - `intfloat/multilingual-e5-base` | 768 dimensioni, multilingue |
 | **Vector DB** | PostgreSQL + pgvector | In **Docker Desktop** |
 | **Ranking** | Rocchio → LightGBM | Upgrade automatico a ≥ 30 feedback |
 | **UI** | Streamlit | Browser-based, localhost:8520 |
@@ -44,7 +44,7 @@ Con 16 GB di RAM, tutti i componenti (PostgreSQL, sentence-transformers, Ollama,
 
 ## 🚀 Setup (Windows 10/11)
 
-### Prerequisiti — installa una sola volta
+### Prerequisiti - installa una sola volta
 
 #### 1. **Git for Windows**
 - Scarica da **git-scm.com** (versione consigliata: 2.40+)
@@ -440,7 +440,7 @@ Passaggio automatico: se alleni LightGBM e supera il checkpoint precedente in ND
 
 - **Single-user by design**: nessuna autenticazione, schema semplificato
 - **Docker per pgvector su Windows**: compilare pgvector da source su Windows richiede Visual Studio Build Tools. Docker elimina questo problema completamente
-- **Volume persistente**: i dati sopravvivono a `docker compose down` — salvi finché non cancelli il volume con `docker volume rm junto_pgdata`
+- **Volume persistente**: i dati sopravvivono a `docker compose down` - salvi finché non cancelli il volume con `docker volume rm junto_pgdata`
 - **Trigger manuali**: non usiamo Task Scheduler. Pulsanti nell'UI sono più intuitivi e prevedibili per una single-user app
 - **Soft refresh guard**: il sistema suggerisce di attendere 6 ore tra refresh per non hammering job boards
 - **Epsilon-greedy obbligatorio**: 15% di job casuali nel digest previene overfitting sulla cold-start bias
@@ -450,14 +450,14 @@ Passaggio automatico: se alleni LightGBM e supera il checkpoint precedente in ND
 
 ## 📝 Changelog
 
-**v2.1** — Windows Docker Edition
+**v2.1** - Windows Docker Edition
 - Docker Compose per PostgreSQL + pgvector
 - Pulsante "🔄 Aggiorna job" nella sidebar
 - Pulsante "🚀 Retrain Modello" nella Stats page
 - Soft warning per refresh troppo frequente
 - Setup semplificato senza dependency su C compiler
 
-**v1.0** — Original VM Edition
+**v1.0** - Original VM Edition
 - Cron jobs per ingestion e retrain
 - PostgreSQL nativo su Linux
 - Stack predefinito

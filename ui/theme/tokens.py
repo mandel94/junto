@@ -75,7 +75,6 @@ THEMES = {
             "success_soft": "#DDF5EC",
             "destructive": "#C22E3A",
             "destructive_soft": "#FDE7E9",
-            "highlight": "rgba(255, 212, 0, 0.45)",  # evidenziazione frasi chiave
             "focus": "#1E4FD8",
         },
     },
@@ -99,7 +98,6 @@ THEMES = {
             "success_soft": "#123D33",
             "destructive": "#FF8A95",
             "destructive_soft": "#4A1D26",
-            "highlight": "rgba(255, 212, 0, 0.35)",
             "focus": "#FFD400",
         },
     },
@@ -114,7 +112,7 @@ REQUIRED_COLOR_KEYS = {
     "action", "action_text", "action_soft",
     "success", "success_soft",
     "destructive", "destructive_soft",
-    "highlight", "focus",
+    "focus",
 }
 
 # Coppie (testo, sfondo) che devono superare il contrasto minimo.

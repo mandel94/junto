@@ -20,7 +20,7 @@ _MODEL_LABELS = {"rocchio": "base", "lgbm": "avanzato", "lightgbm": "avanzato"}
 
 def model_label(phase: str | None) -> str:
     """Nome leggibile del modello di ranking: 'base' (Rocchio) o 'avanzato' (LightGBM)."""
-    return _MODEL_LABELS.get((phase or "").lower(), phase or "—")
+    return _MODEL_LABELS.get((phase or "").lower(), phase or "-")
 
 
 def clean_text(value) -> str:

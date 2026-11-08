@@ -14,7 +14,7 @@ if [[ -f "$PROJECT_ROOT/.env" ]]; then
     set +a
 fi
 
-echo "=== Junto daily ingestion — $(date '+%Y-%m-%d %H:%M:%S') ==="
+echo "=== Junto daily ingestion - $(date '+%Y-%m-%d %H:%M:%S') ==="
 cd "$PROJECT_ROOT"
 
 python - <<'PYEOF'
