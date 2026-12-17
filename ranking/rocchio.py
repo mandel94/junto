@@ -8,13 +8,18 @@ Formula:
 Il vettore risultante viene ri-normalizzato e salvato in user_profile.
 I rating == 3 (neutrali) non spostano il vettore.
 """
+import json
 import logging
 from pathlib import Path
+import threading
 
 import numpy as np
 import yaml
 
+from app_config import load_settings
 from db.connection import get_connection, vec_to_list
+from db.profiles import update_profile_text
+from ollama_client import get_ollama_client, get_ollama_model
 
 logger = logging.getLogger(__name__)
 
@@ -151,3 +156,134 @@ def update_profile_embedding(
 
     finally:
         conn.close()
+
+
+_TEXT_LOCK = threading.Lock()
+_PENDING_TEXT_REFRESH: set[int] = set()
+
+
+def refresh_profile_text(profile_id: int) -> bool:
+    """
+    Rigenera la sintesi testuale del profilo integrando i dati iniziali e i voti recenti.
+    Restituisce True se aggiornata, False se Ollama fallisce o il profilo non esiste.
+    """
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT onboarding_answers, profile_text FROM user_profile WHERE id = %s",
+                (profile_id,),
+            )
+            row = cur.fetchone()
+            if not row:
+                return False
+            answers = row[0] if isinstance(row[0], dict) else {}
+
+            cur.execute(
+                """
+                SELECT j.title, j.company, f.like_reason
+                FROM feedback f
+                JOIN jobs j ON j.id = f.job_id
+                WHERE f.profile_id = %s
+                  AND (f.rating >= 4 OR NULLIF(btrim(f.like_reason), '') IS NOT NULL)
+                ORDER BY (NULLIF(btrim(f.like_reason), '') IS NOT NULL) DESC,
+                         f.rated_at DESC NULLS LAST
+                LIMIT 12
+                """,
+                (profile_id,),
+            )
+            likes = [
+                {"titolo": r[0], "azienda": r[1], "mi_piace_perche": r[2]}
+                for r in cur.fetchall()
+            ]
+
+            cur.execute(
+                """
+                SELECT j.title, j.company, f.dislike_reason
+                FROM feedback f
+                JOIN jobs j ON j.id = f.job_id
+                WHERE f.profile_id = %s
+                  AND (f.rating <= 2 OR NULLIF(btrim(f.dislike_reason), '') IS NOT NULL)
+                ORDER BY (NULLIF(btrim(f.dislike_reason), '') IS NOT NULL) DESC,
+                         f.rated_at DESC NULLS LAST
+                LIMIT 12
+                """,
+                (profile_id,),
+            )
+            dislikes = [
+                {"titolo": r[0], "azienda": r[1], "non_mi_piace_perche": r[2]}
+                for r in cur.fetchall()
+            ]
+    finally:
+        conn.close()
+
+    prompt = (
+        "Scrivi una sintesi chiara e naturale in italiano (seconda persona, es. 'Cerchi...', "
+        "'Hai esperienza in...'), massimo 180 parole, senza gergo tecnico e senza trattini lunghi. "
+        "Integra i dati del profilo iniziale con le preferenze reali emerse dagli annunci apprezzati, "
+        "da quelli scartati e dai motivi espliciti indicati dall'utente ('mi_piace_perche' e "
+        "'non_mi_piace_perche').\n\n"
+        f"DATI PROFILO: {json.dumps(answers, ensure_ascii=False)}\n"
+        f"PREFERENZE POSITIVE: {json.dumps(likes, ensure_ascii=False)}\n"
+        f"PREFERENZE NEGATIVE: {json.dumps(dislikes, ensure_ascii=False)}"
+    )
+
+    try:
+        client = get_ollama_client()
+        response = client.chat(
+            model=get_ollama_model(),
+            messages=[{"role": "user", "content": prompt}],
+            options={"num_predict": 320, "temperature": 0.2},
+        )
+        new_text = response["message"]["content"].strip().replace("\u2014", "-")
+        if not new_text:
+            return False
+        update_profile_text(profile_id, new_text)
+        logger.info("Sintesi del profilo %d aggiornata in base ai voti", profile_id)
+        return True
+    except Exception as exc:  # noqa: BLE001 - fallimento LLM silenzioso, non blocca i voti
+        logger.warning("Rigenerazione sintesi profilo %d fallita: %s", profile_id, exc)
+        return False
+
+
+def maybe_refresh_profile_text_in_background(profile_id: int, *, is_new_rating: bool = True) -> bool:
+    """
+    Avvia in background la rigenerazione di profile_text ogni N nuovi voti (da settings.yaml).
+    Non blocca la UI. Restituisce True se il thread e' stato avviato.
+    """
+    if not is_new_rating:
+        return False
+    every_n = int(
+        (load_settings().get("digest", {}) or {}).get("profile_text_refresh_every_n_votes", 10)
+    )
+    if every_n <= 0:
+        return False
+
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) FROM feedback WHERE profile_id = %s AND rating IS NOT NULL",
+                (profile_id,),
+            )
+            count = int(cur.fetchone()[0])
+    finally:
+        conn.close()
+
+    if count <= 0 or count % every_n != 0:
+        return False
+
+    with _TEXT_LOCK:
+        if profile_id in _PENDING_TEXT_REFRESH:
+            return False
+        _PENDING_TEXT_REFRESH.add(profile_id)
+
+    def _worker() -> None:
+        try:
+            refresh_profile_text(profile_id)
+        finally:
+            with _TEXT_LOCK:
+                _PENDING_TEXT_REFRESH.discard(profile_id)
+
+    threading.Thread(target=_worker, daemon=True).start()
+    return True

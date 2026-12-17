@@ -2,7 +2,9 @@ digest:
   n_jobs_per_session: 10         # annunci per digest (KPI: tempo medio per digest)
   epsilon_exploration: 0.15      # 15% job casuali per exploration
   exploration_pool_offset: 50    # prende i random a partire dal job #50 nel ranking
+  explore_min_similarity: 0.35   # soglia minima di affinità semantica per gli slot explore
   skip_cooldown_days: 7          # "Rimanda": il job ricompare nel digest dopo N giorni
+  profile_text_refresh_every_n_votes: 10  # aggiorna la sintesi del profilo ogni N nuovi voti
 
 rocchio:
   alpha: 1.0   # peso del profilo seed
@@ -29,7 +31,7 @@ scraping:
     - glassdoor
   results_per_query: 50
   hours_old: 720                  # 30 giorni: serve a riscontrare anche annunci più vecchi (vedi freshness)
-  min_refresh_interval_hours: 6
+  min_refresh_interval_hours: 1
   active_profile_days: 14        # cron: ingestion solo per i profili selezionati negli ultimi N giorni
   dry_run: False                  # se true, chiama JobSpy ma non scrive nel DB
   save_raw_dataframes: true       # esporta ogni DataFrame in data/raw/ come Parquet
@@ -55,13 +57,13 @@ prefetch:
   max_concurrent: 1           # max concurrent background enrichment calls per advance
 
 enrichment:
-  max_llm_jobs: 40           # top-N ranked jobs enriched with the LLM per refresh
+  max_llm_jobs: 15           # top-N ranked jobs enriched with the LLM per refresh
   key_points_count: 6        # max bullet points per job
   heuristic_enabled: true    # cheap regex tagging on every scraped job
   llm_enabled: true          # toggle LLM key-point extraction
 
 ui:
-  theme: limonata          # limonata (chiaro) | te_freddo (scuro), vedi ui/theme/tokens.py
+  theme: frosted_glass     # frosted_glass | limonata | te_freddo, vedi ui/theme/tokens.py
 
 freshness:
   # Un annuncio viene mostrato solo se è pubblicato da al più N giorni...

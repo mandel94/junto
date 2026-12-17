@@ -13,6 +13,8 @@ if str(_ROOT) not in sys.path:
 from db.connection import get_connection
 from db.profiles import get_active_profile
 from ui.components.job_card import render_job_card
+from ui.text import model_label
+from ui.widgets import render_empty_state
 
 
 def _load_bookmarked(profile_id: int) -> list[dict]:
@@ -73,12 +75,24 @@ def run() -> None:
         st.info("Seleziona un profilo.")
         return
     profile_id = profile.id
+    with st.sidebar:
+        st.caption(f"Modello: **{model_label(profile.model_phase)}**")
     jobs = _load_bookmarked(profile_id)
     if not jobs:
-        st.info("Nessun job salvato. Premi 🔖 Salva nel Digest di oggi.")
+        render_empty_state(
+            "🔖",
+            "Nessun annuncio salvato",
+            "Quando trovi un'offerta interessante nel Digest di oggi, premi Salva per ritrovarla qui.",
+        )
+        nav_pages = st.session_state.get("_nav_pages", {})
+        if "digest" in nav_pages:
+            _, col_btn, _ = st.columns([2, 2, 2])
+            with col_btn:
+                if st.button("📋 Torna al Digest", type="primary", width="stretch", key="empty_bookmarked_digest"):
+                    st.switch_page(nav_pages["digest"])
         return
 
-    st.caption(f"{len(jobs)} job salvati. Segna qui le candidature inviate; "
+    st.caption(f"{len(jobs)} annunci salvati. Segna qui le candidature inviate; "
                "«Rimuovi dai salvati» lo toglie da questa lista senza valutarlo.")
     st.divider()
 

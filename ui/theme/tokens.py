@@ -78,6 +78,29 @@ THEMES = {
             "focus": "#1E4FD8",
         },
     },
+    # Tema Light Frosted Glass: superfici vetro chiaro su mesh pastello morbido.
+    "frosted_glass": {
+        "label": "Light Frosted Glass",
+        "base": "light",
+        "colors": {
+            "background": "#F4F7FC",
+            "surface": "#FFFFFF",
+            "surface_muted": "#EDF2FA",
+            "border": "#CBD5E1",
+            "text": "#111827",
+            "text_muted": "#374151",
+            "primary": "#2563EB",
+            "primary_text": "#FFFFFF",
+            "action": "#1D4ED8",
+            "action_text": "#FFFFFF",
+            "action_soft": "#DBEAFE",
+            "success": "#047857",
+            "success_soft": "#D1FAE5",
+            "destructive": "#B91C1C",
+            "destructive_soft": "#FEE2E2",
+            "focus": "#2563EB",
+        },
+    },
     # Tema scuro: navy profondo, giallo come accento, blu chiaro per le azioni.
     "te_freddo": {
         "label": "Tè freddo",

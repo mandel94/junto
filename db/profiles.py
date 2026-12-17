@@ -14,9 +14,11 @@ from db.connection import get_connection
 
 ACTIVE_KEY = "profile_id"
 
-# Stato della pagina Digest legato al profilo: va ricostruito quando cambia profilo o filtri
+# Stato della pagina Digest e della sessione legato al profilo: va ricostruito quando cambia profilo
 DIGEST_STATE_KEYS = ["digest_ids", "digest_index", "digest_session_id", "digest_scores",
                      "prefetch_buffer", "last_action", "profile_skills", "prep_requested"]
+SESSION_TRANSIENT_KEYS = ["refresh_reloaded", "refresh_summary", "flash",
+                          "entering_profile", "creating_profile"]
 
 
 @dataclass(frozen=True)
@@ -117,8 +119,42 @@ def update_answers(profile_id: int, answers: dict, profile_text: str, embedding)
         conn.close()
 
 
+def update_profile_text(profile_id: int, profile_text: str) -> None:
+    """Aggiorna solo il testo narrativo della sintesi del profilo."""
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE user_profile SET profile_text = %s, updated_at = now() WHERE id = %s",
+                (profile_text, profile_id),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def get_profile(profile_id: int) -> Profile | None:
-    return next((p for p in list_profiles() if p.id == profile_id), None)
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, name, onboarding_answers, profile_text, model_phase, digest_filters "
+                "FROM user_profile WHERE id = %s",
+                (profile_id,),
+            )
+            r = cur.fetchone()
+    finally:
+        conn.close()
+    if not r:
+        return None
+    return Profile(
+        id=r[0],
+        name=r[1] or f"Profilo {r[0]}",
+        onboarding_answers=r[2] if isinstance(r[2], dict) else {},
+        profile_text=r[3] or "",
+        model_phase=r[4] or "rocchio",
+        digest_filters=r[5] if isinstance(r[5], dict) else {},
+    )
 
 
 def get_active_profile() -> Profile | None:
@@ -140,8 +176,14 @@ def set_active_profile(profile_id: int) -> None:
 
 
 def clear_active_profile() -> None:
+    """Pulisce in modo atomico lo stato di sessione legato al profilo attivo."""
     st.session_state.pop(ACTIVE_KEY, None)
     reset_digest_state()
+    for key in SESSION_TRANSIENT_KEYS:
+        st.session_state.pop(key, None)
+    for key in [k for k in list(st.session_state.keys())
+                if isinstance(k, str) and (k.startswith("flt_") or k.startswith("model_choice_"))]:
+        st.session_state.pop(key, None)
 
 
 def create_profile(name: str, answers: dict, profile_text: str, embedding,

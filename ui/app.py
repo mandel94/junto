@@ -53,16 +53,20 @@ start_on_boot()
 # 1. nessun profilo nel DB  → wizard per crearne uno
 # 2. profili esistenti, nessuna selezione in questa sessione → schermata di selezione
 # 3. profilo selezionato → app normale, con il profilo attivo in sidebar
-from db.profiles import list_profiles, get_active_profile, clear_active_profile
+from db.profiles import get_active_profile, clear_active_profile, list_profiles
 from ui.profile_gate import render_gate
 
-if not list_profiles() or st.session_state.get("creating_profile"):
+if st.session_state.get("creating_profile"):
     from onboarding.wizard import run as run_onboarding
     run_onboarding()
     st.stop()
 
 active_profile = get_active_profile()
 if active_profile is None:
+    if not list_profiles():
+        from onboarding.wizard import run as run_onboarding
+        run_onboarding()
+        st.stop()
     # nav nascosta: senza profilo non ci sono pagine da mostrare in sidebar
     st.navigation([st.Page(render_gate, title="Profili")], position="hidden").run()
     st.stop()
@@ -82,10 +86,14 @@ if entering:
 # l'unica nav dell'app (st.Page), con etichette e ordine controllati.
 from ui.pages import digest, bookmarked, history, profile, settings, stats
 
+p_digest = st.Page(digest.run, title="Digest di oggi", icon="📋", url_path="digest", default=True)
+p_bookmarked = st.Page(bookmarked.run, title="Salvati", icon="🔖", url_path="bookmarked")
+st.session_state["_nav_pages"] = {"digest": p_digest, "bookmarked": p_bookmarked}
+
 nav = st.navigation(
     [
-        st.Page(digest.run, title="Digest di oggi", icon="📋", url_path="digest", default=True),
-        st.Page(bookmarked.run, title="Salvati", icon="🔖", url_path="bookmarked"),
+        p_digest,
+        p_bookmarked,
         st.Page(history.run, title="Storico", icon="🕘", url_path="storico"),
         st.Page(profile.run, title="Profilo", icon="👤", url_path="profilo"),
         st.Page(settings.run, title="Impostazioni", icon="⚙️", url_path="impostazioni"),
@@ -99,9 +107,9 @@ with st.sidebar:
     st.caption("Agente per la ricerca di lavoro")
     st.divider()
     st.markdown(f"**Profilo:** {active_profile.name}")
-    if st.button("🔁 Cambia profilo", width="stretch", key="switch_profile_btn"):
-        clear_active_profile()
-        st.rerun()
+    # on_click esegue clear_active_profile prima del body al rerun: uscita immediata al Profile Gate
+    st.button("🔁 Cambia profilo", width="stretch", key="switch_profile_btn",
+              on_click=clear_active_profile)
 
 # Il refresh degli annunci sta nella pagina Daily Digest (dove ha effetto).
 loading_slot.empty()

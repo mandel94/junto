@@ -43,6 +43,10 @@ def render_gate() -> None:
     holder = st.empty()
     with holder.container():
         st.markdown(
+            "<style>"
+            '[data-testid="stSidebar"], [data-testid="collapsedControl"], '
+            '[data-testid="stSidebarCollapsedControl"] { display: none !important; }'
+            "</style>"
             '<div class="junto-gate-title">Chi sta cercando lavoro?</div>'
             '<div class="junto-gate-sub">Scegli un profilo: ogni profilo ha i suoi annunci, '
             'i suoi voti e il suo modello.</div>',
@@ -55,7 +59,12 @@ def render_gate() -> None:
 
         for row_start in range(0, len(items), COLUMNS):
             row = items[row_start:row_start + COLUMNS]
-            cols = st.columns(COLUMNS)
+            if len(row) < COLUMNS:
+                side = COLUMNS - len(row)
+                all_cols = st.columns([side] + [2] * len(row) + [side])
+                cols = all_cols[1:-1]
+            else:
+                cols = st.columns(COLUMNS)
             for col, (kind, profile) in zip(cols, row):
                 with col:
                     # height="stretch": tutte le card della riga hanno la stessa altezza
@@ -80,7 +89,10 @@ def render_gate() -> None:
                                 '<div class="junto-gate-name">Nuovo profilo</div>',
                                 unsafe_allow_html=True,
                             )
-                            st.caption("Da zero")
-                            if st.button("Crea", key="create_profile_btn", width="stretch"):
-                                st.session_state["creating_profile"] = True
-                                st.rerun()
+                            st.caption("Configurazione guidata")
+                            st.button(
+                                "Crea",
+                                key="create_profile_btn",
+                                width="stretch",
+                                on_click=lambda: st.session_state.__setitem__("creating_profile", True),
+                            )

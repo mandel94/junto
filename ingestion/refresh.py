@@ -44,7 +44,8 @@ def _read(profile_id: int) -> dict | None:
         return None
     for key in ("started_at", "finished_at", "heartbeat"):
         if raw.get(key):
-            raw[key] = datetime.fromisoformat(raw[key])
+            dt = datetime.fromisoformat(raw[key])
+            raw[key] = dt.astimezone(timezone.utc) if dt.tzinfo is not None else dt.astimezone(timezone.utc)
     return raw
 
 
@@ -53,14 +54,22 @@ def _write(profile_id: int, **fields) -> None:
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     state = _read(profile_id) or {}
     state.update(fields)
-    state["heartbeat"] = datetime.now()
+    state["heartbeat"] = datetime.now(timezone.utc)
     serializable = {
         k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in state.items()
     }
     tmp = _state_path(profile_id).with_suffix(".tmp")
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(serializable, f, ensure_ascii=False)
-    os.replace(tmp, _state_path(profile_id))
+    import time
+    for attempt in range(5):
+        try:
+            os.replace(tmp, _state_path(profile_id))
+            break
+        except PermissionError:
+            if attempt == 4:
+                raise
+            time.sleep(0.05)
 
 
 def get_state(profile_id: int, now: datetime | None = None) -> dict | None:
@@ -68,7 +77,9 @@ def get_state(profile_id: int, now: datetime | None = None) -> dict | None:
     state = _read(profile_id)
     if state is None:
         return None
-    now = now or datetime.now()
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
     if state.get("running") and state.get("heartbeat") and now - state["heartbeat"] > STALE_AFTER:
         state.update(running=False, error="il motore si è interrotto (nessun aggiornamento recente)",
                      stage="Aggiornamento non riuscito")
@@ -167,7 +178,7 @@ def run_refresh(profile_id: int, profile_text: str, answers: dict, cfg: dict, *,
 
     def preempted() -> str:
         _write(profile_id, running=False, stage="In pausa: un altro profilo ha la priorità",
-               finished_at=datetime.now())
+               finished_at=datetime.now(timezone.utc))
         logger.info("Profile %d preempted", profile_id)
         return PREEMPTED
 
@@ -216,13 +227,13 @@ def run_refresh(profile_id: int, profile_text: str, answers: dict, cfg: dict, *,
             if stop():
                 return preempted()
 
-        _write(profile_id, running=False, stage="Pronto", progress=1.0, finished_at=datetime.now())
+        _write(profile_id, running=False, stage="Pronto", progress=1.0, finished_at=datetime.now(timezone.utc))
         logger.info("Profile %d prepared: %d new jobs", profile_id, new_jobs)
         return DONE
     except Exception as exc:  # noqa: BLE001 - lo stato di errore deve arrivare alla UI
         logger.error("Profile %d preparation failed", profile_id, exc_info=True)
         _write(profile_id, running=False, error=str(exc), stage="Aggiornamento non riuscito",
-               finished_at=datetime.now())
+               finished_at=datetime.now(timezone.utc))
         return FAILED
 
 

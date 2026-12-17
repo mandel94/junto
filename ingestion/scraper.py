@@ -5,8 +5,10 @@ Dopo l'insert, calcola gli embedding per i nuovi record senza embedding.
 
 Supporta dry_run (nessuna scrittura DB) e salvataggio raw DataFrame in data/raw/.
 """
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 import logging
+import threading
 import time
 from datetime import date as date_type
 from pathlib import Path
@@ -108,59 +110,105 @@ def scrape_and_store(
     conn = None
 
     places = locations or [("Italy", "italy")]
-    for i, query in enumerate(queries, 1):
-        if step_cb:
-            step_cb(i - 1, len(queries))
+    active_sites = list(sites)
+    empty_site_streak: dict[str, int] = {s: 0 for s in active_sites}
+    site_lock = threading.Lock()
+
+    effective_results = results_per_query
+    if not dry_run and results_per_query > 30:
+        try:
+            probe_conn = get_connection()
+            with probe_conn.cursor() as cur:
+                cur.execute("SELECT COUNT(*) FROM profile_jobs WHERE profile_id = %s", (profile_id,))
+                if int(cur.fetchone()[0]) >= 50:
+                    effective_results = 30
+            probe_conn.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _scrape_one(idx: int, query: str) -> tuple[int, str, pd.DataFrame | None]:
         if should_stop and should_stop():
-            logger.info("Scraping interrupted before query %d/%d", i, len(queries))
-            break
-        place, country = places[(i - 1) % len(places)]
-        logger.info("Scraping query %d/%d: '%s' in %s", i, len(queries), query, place)
-        _progress(f"Cerco annunci per «{query}» ({i}/{len(queries)})")
+            return idx, query, None
+        place, country = places[(idx - 1) % len(places)]
+        with site_lock:
+            query_sites = [s for s in active_sites if empty_site_streak.get(s, 0) < 2] or active_sites
+        logger.info("Scraping query %d/%d: '%s' in %s (sites=%s)", idx, len(queries), query, place, query_sites)
         try:
             df = scrape_jobs(
-                site_name=sites,
+                site_name=query_sites,
                 search_term=query,
-                results_wanted=results_per_query,
+                results_wanted=effective_results,
                 hours_old=hours_old,
                 country_indeed=country,
                 location=place,
-                linkedin_fetch_description=True,
+                linkedin_fetch_description=False,
             )
             logger.info("Scraped %d results for query '%s'", len(df), query)
+            with site_lock:
+                present = set(df["site"].dropna().astype(str).str.lower()) if len(df) and "site" in df.columns else set()
+                for s in query_sites:
+                    if s.lower() in present:
+                        empty_site_streak[s] = 0
+                    else:
+                        empty_site_streak[s] = empty_site_streak.get(s, 0) + 1
+            return idx, query, df
         except Exception as exc:
             exc_name = type(exc).__name__
             if "429" in str(exc) or "rate" in str(exc).lower():
                 logger.warning("Rate limiting detected for query '%s': %s", query, exc_name)
             else:
                 logger.warning("Scraping failed for query '%s': %s", query, exc, exc_info=True)
-            continue
+            return idx, query, None
 
-        if len(df):
-            _log_sample_rows(df, query)
+    workers = min(3, max(1, len(queries)))
+    done_count = 0
+    if step_cb:
+        step_cb(0, len(queries))
+    _progress(f"Cerco annunci ({len(queries)} ricerche in corso)...")
 
-        if save_raw:
-            # Il file raw serve solo per il debug: se non si scrive, la ricerca va avanti lo stesso
-            try:
-                _save_dataframe(df, i, query)
-            except Exception:  # noqa: BLE001
-                logger.warning("Could not save raw DataFrame for query '%s'", query, exc_info=True)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(_scrape_one, i, q) for i, q in enumerate(queries, 1)]
+        for fut in as_completed(futures):
+            if should_stop and should_stop():
+                logger.info("Scraping interrupted after %d/%d queries", done_count, len(queries))
+                break
+            idx, query, df = fut.result()
+            done_count += 1
+            if step_cb:
+                step_cb(done_count, len(queries))
 
-        if dry_run:
-            logger.info("Dry-run: skipping DB insert for query '%s'", query)
-            continue
+            if df is None:
+                continue
 
-        if conn is None:
-            conn = get_connection()
+            if len(df):
+                _log_sample_rows(df, query)
 
-        _enrich_salary(df)
-        new = _upsert_jobs(conn, df, profile_id)
-        total_new += new
-        logger.info("Inserted %d new jobs from query '%s' (total so far: %d)", new, query, total_new)
-        # Streaming: embedding subito dopo ogni query, così i nuovi annunci sono
-        # candidati nel digest mentre le altre query sono ancora in corso.
-        _progress(f"Calcolo gli embedding di «{query}»…")
-        _embed_new_jobs(conn)
+            if save_raw:
+                # Il file raw serve solo per il debug: se non si scrive, la ricerca va avanti lo stesso
+                try:
+                    _save_dataframe(df, idx, query)
+                except Exception:  # noqa: BLE001
+                    logger.warning("Could not save raw DataFrame for query '%s'", query, exc_info=True)
+
+            if dry_run:
+                logger.info("Dry-run: skipping DB insert for query '%s'", query)
+                continue
+
+            if conn is None:
+                conn = get_connection()
+
+            _fetch_new_linkedin_descriptions(conn, df)
+            _enrich_salary(df)
+            new = _upsert_jobs(conn, df, profile_id)
+            total_new += new
+            logger.info("Inserted %d new jobs from query '%s' (total so far: %d)", new, query, total_new)
+            # Streaming: embedding subito dopo ogni query, così i nuovi annunci sono
+            # candidati nel digest mentre le altre query sono ancora in corso.
+            if new > 0:
+                _progress(f"Elaboro i nuovi annunci di «{query}» ({done_count}/{len(queries)})...")
+                _embed_new_jobs(conn)
+            else:
+                _progress(f"Ricerca completata {done_count}/{len(queries)}")
 
     if step_cb:
         step_cb(len(queries), len(queries))
@@ -169,14 +217,50 @@ def scrape_and_store(
         logger.info("Dry-run completed: no jobs inserted (raw data saved in data/raw/)")
         return 0
 
-    # conn è None se nessuna query ha prodotto annunci (o lo scraping è stato interrotto subito)
     if conn is not None:
-        logger.info("Starting embedding calculation for new jobs")
-        _progress("Calcolo gli embedding dei nuovi annunci…")
-        _embed_new_jobs(conn)
         conn.close()
     logger.info("scrape_and_store completed: %d total new jobs inserted", total_new)
     return total_new
+
+
+def _fetch_new_linkedin_descriptions(conn, df: pd.DataFrame) -> None:
+    """Scarica la descrizione LinkedIn solo per gli annunci non ancora presenti nel DB."""
+    if df.empty or "id" not in df.columns or "site" not in df.columns:
+        return
+    need_mask = (
+        df["site"].astype(str).str.lower().eq("linkedin")
+        & df["description"].isna() if "description" in df.columns else df["site"].astype(str).str.lower().eq("linkedin")
+    )
+    if "description" in df.columns:
+        need_mask = df["site"].astype(str).str.lower().eq("linkedin") & (
+            df["description"].isna() | df["description"].astype(str).str.strip().eq("")
+        )
+    candidates = [str(x).strip() for x in df.loc[need_mask, "id"].tolist() if str(x).strip()]
+    if not candidates:
+        return
+    with conn.cursor() as cur:
+        cur.execute("SELECT external_id FROM jobs WHERE external_id = ANY(%s)", (candidates,))
+        existing = {r[0] for r in cur.fetchall()}
+    new_ids = set(candidates) - existing
+    if not new_ids:
+        return
+    try:
+        from jobspy.linkedin import LinkedIn
+        li = LinkedIn()
+        for idx, row in df.loc[need_mask].iterrows():
+            ext_id = str(row.get("id") or "").strip()
+            if ext_id not in new_ids:
+                continue
+            raw_id = ext_id.removeprefix("li-")
+            try:
+                details = li._get_job_details(raw_id)
+                desc = details.get("description") if isinstance(details, dict) else None
+                if desc:
+                    df.at[idx, "description"] = desc
+            except Exception:  # noqa: BLE001
+                logger.debug("Could not fetch LinkedIn description for %s", ext_id)
+    except Exception:  # noqa: BLE001
+        logger.debug("LinkedIn detail fetcher unavailable", exc_info=True)
 
 
 # ─── helpers ─────────────────────────────────────────────────────────────────

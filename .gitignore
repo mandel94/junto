@@ -54,6 +54,10 @@ Thumbs.db
 
 # Custom folders
 data/
+artifacts/
+
+# Coverage
+.coverage
 
 # MkDocs
 site/

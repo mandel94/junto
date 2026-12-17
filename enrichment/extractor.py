@@ -60,12 +60,17 @@ def _llm_extract(title: str, company: str, description: str) -> dict | None:
         "Return ONLY the JSON object, no other text.\n\n"
         f"TITLE: {title or ''}\n"
         f"COMPANY: {company or ''}\n"
-        f"DESCRIPTION:\n{(description or '')[:4000]}"
+        f"DESCRIPTION:\n{(description or '')[:2200]}"
     )
 
     try:
         client = get_ollama_client()
-        response = client.chat(model=model, messages=[{"role": "user", "content": prompt}])
+        response = client.chat(
+            model=model,
+            messages=[{"role": "user", "content": prompt}],
+            format="json",
+            options={"num_predict": 220, "temperature": 0},
+        )
         content = response["message"]["content"].strip()
         start = content.find("{")
         end = content.rfind("}") + 1

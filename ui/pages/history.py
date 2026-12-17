@@ -14,6 +14,7 @@ if str(_ROOT) not in sys.path:
 from db.connection import get_connection
 from db.profiles import get_active_profile
 from ui.components.job_card import render_job_card
+from ui.widgets import render_empty_state
 
 
 PAGE_SIZE = 20
@@ -41,6 +42,7 @@ def _load_history(profile_id: int, rating_filter: list[int] | None, source_filte
             SELECT j.id, j.title, j.company, j.location, j.is_remote, j.job_type,
                    j.salary_min, j.salary_max, j.salary_currency, j.description,
                    j.url, j.date_posted, j.source,
+                   j.enriched_keypoints, j.enriched_at,
                    f.rating, f.was_bookmarked, f.was_applied, f.rated_at
             FROM feedback f
             JOIN jobs j ON j.id = f.job_id
@@ -87,11 +89,13 @@ def run() -> None:
             default=[],
             format_func=lambda r: {1: "😑 1", 2: "🤔 2", 3: "😶 3", 4: "👍 4", 5: "🔥 5"}[r],
             placeholder="Tutti i voti",
+            key="history_rating_filter",
         )
     with col2:
         source_filter = st.selectbox(
             "Fonte",
             ["Tutte", "LinkedIn", "Indeed", "Glassdoor", "Google"],
+            key="history_source_filter",
         )
 
     # Se cambiano i filtri, si torna alla prima pagina
@@ -112,8 +116,26 @@ def run() -> None:
     st.divider()
 
     if not jobs:
-        st.info("Nessuna valutazione per i filtri selezionati. "
-                "Valuta qualche annuncio nel Digest di oggi per vederlo qui.")
+        has_filters = bool(rating_filter) or (source_filter != "Tutte")
+        render_empty_state(
+            "📚",
+            "Nessuna valutazione trovata",
+            "Non ci sono annunci che corrispondono ai filtri selezionati."
+            if has_filters
+            else "Valuta qualche annuncio nel Digest di oggi per ritrovare qui le tue scelte.",
+        )
+        _, col_btn, _ = st.columns([2, 2, 2])
+        with col_btn:
+            if has_filters:
+                if st.button("🔄 Azzera filtri", type="primary", width="stretch", key="history_reset_filters"):
+                    st.session_state["history_rating_filter"] = []
+                    st.session_state["history_source_filter"] = "Tutte"
+                    st.session_state["history_limit"] = PAGE_SIZE
+                    st.rerun()
+            else:
+                nav_pages = st.session_state.get("_nav_pages", {})
+                if "digest" in nav_pages and st.button("📋 Vai al Digest", type="primary", width="stretch", key="history_to_digest"):
+                    st.switch_page(nav_pages["digest"])
         return
 
     RATING_EMOJI = {1: "😑", 2: "🤔", 3: "😶", 4: "👍", 5: "🔥"}

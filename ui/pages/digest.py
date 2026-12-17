@@ -25,11 +25,12 @@ if str(_ROOT) not in sys.path:
 from app_config import load_settings
 from db.connection import get_connection, vec_to_list
 from db.logging_config import initialize_logging
-from ranking.rocchio import update_profile_embedding
+from ranking.rocchio import maybe_refresh_profile_text_in_background, update_profile_embedding
 from ranking.selector import build_digest
 from ranking.scorer import get_scores
 from ui.components.job_card import render_job_card
 from ui.text import model_label
+from ui.widgets import render_empty_state
 from ingestion.refresh import (
     PHASE_LABELS, estimate, get_state as refresh_state, is_running, should_refresh,
 )
@@ -364,7 +365,8 @@ def _refresh_watch(profile_id: int) -> None:
             st.rerun(scope="app")
         return
     if queued:
-        st.caption(f"In coda: {state.get('stage') or 'la ricerca parte a breve'}")
+        stage = state.get("stage") or "In coda: la ricerca parte a breve"
+        st.caption(stage if stage.lower().startswith("in coda") else f"In coda: {stage}")
         return
     # Scraping finito: una sola ricarica per ogni conclusione
     finished = state.get("finished_at")
@@ -447,6 +449,10 @@ def _handle_pending_actions(profile_id: int, session_id: int) -> None:
         snap = _snapshot_feedback(job_id, profile_id)
         is_new = _save_rating(job_id, rating, session_id, profile_id, like_reason, dislike_reason)
         update_profile_embedding(profile_id)
+        try:
+            maybe_refresh_profile_text_in_background(profile_id, is_new_rating=is_new)
+        except Exception:  # noqa: BLE001 - non deve mai bloccare il voto
+            logger.debug("Background profile_text refresh skipped", exc_info=True)
         st.session_state["last_action"] = {
             "kind": "rating", "job_id": job_id, "snap": snap,
             "session_id": session_id, "is_new_rating": is_new,
@@ -484,25 +490,45 @@ def _advance_buffer() -> None:
 # ─── pagina ───────────────────────────────────────────────────────────────────
 
 def _render_refresh_header(profile_id, profile_text, onboarding_answers, cfg) -> None:
+    state = refresh_state(profile_id)
+    is_active = bool(state and (state.get("running") or state.get("queued")) and engine_alive())
     col_title, col_btn = st.columns([4, 2], vertical_alignment="center")
     with col_title:
         st.title("📋 Digest di oggi")
+    min_hours = int(float(cfg.get("scraping", {}).get("min_refresh_interval_hours", 1)))
     with col_btn:
-        clicked = st.button("🔄 Cerca nuovi annunci", width="stretch", key="refresh_btn",
-                            help="Cerca nuovi annunci per questo profilo (al massimo una volta ogni 6 ore).")
+        clicked = st.button(
+            "🔄 Ricerca in corso..." if is_active else "🔄 Cerca nuovi annunci",
+            width="stretch",
+            key="refresh_btn",
+            disabled=is_active,
+            help=f"Cerca nuovi annunci per questo profilo (al massimo una volta ogni {min_hours} h).",
+        )
     # Fuori dalla colonna: il pannello di avanzamento deve avere tutta la larghezza
     if clicked:
         _handle_refresh_button(profile_id, cfg)
-    if refresh_state(profile_id) is not None:
+    if state is not None:
         _refresh_watch(profile_id)
 
 
-def _render_empty_state(message: str) -> None:
-    st.info(message)
-    st.markdown(
-        "Premi **🔄 Cerca nuovi annunci** in alto per cercarne di nuovi. "
-        "I job che hai già valutato, salvato o rimandato di recente non ricompaiono."
+def _render_empty_state(message: str, profile_id: int, cfg: dict) -> None:
+    render_empty_state(
+        "🔍",
+        message,
+        "Gli annunci che hai già valutato, salvato o rimandato di recente non ricompaiono.",
     )
+    state = refresh_state(profile_id)
+    is_active = bool(state and (state.get("running") or state.get("queued")) and engine_alive())
+    col_l, col_btn, col_r = st.columns([2, 2, 2])
+    with col_btn:
+        if st.button(
+            "🔄 Ricerca in corso..." if is_active else "🔄 Cerca nuovi annunci",
+            type="primary",
+            width="stretch",
+            disabled=is_active,
+            key="empty_refresh_btn",
+        ):
+            _handle_refresh_button(profile_id, cfg)
 
 
 def run() -> None:
@@ -525,17 +551,19 @@ def run() -> None:
             st.session_state["profile_skills"] = _load_profile_skills(onboarding_answers)
         with st.spinner("Preparo il digest di oggi. La prima volta può richiedere un minuto."):
             dcfg = cfg.get("digest", {})
-            digest_ids = build_digest(
-                profile_id,
-                n=int(dcfg.get("n_jobs_per_session", 10)),
-                epsilon=float(dcfg.get("epsilon_exploration", 0.15)),
-                exploration_offset=int(dcfg.get("exploration_pool_offset", 50)),
-            )
             try:
                 scores = get_scores(profile_id)
             except Exception:
                 logger.warning("Score computation failed; punteggio nascosto", exc_info=True)
                 scores = {}
+            digest_ids = build_digest(
+                profile_id,
+                n=int(dcfg.get("n_jobs_per_session", 10)),
+                epsilon=float(dcfg.get("epsilon_exploration", 0.15)),
+                exploration_offset=int(dcfg.get("exploration_pool_offset", 50)),
+                min_similarity=float(dcfg.get("explore_min_similarity", 0.35)),
+                scores=scores,
+            )
             st.session_state["digest_scores"] = scores
         st.session_state.digest_ids = digest_ids
         st.session_state.digest_index = 0
@@ -578,18 +606,37 @@ def run() -> None:
 
     # ── digest vuoto: nessun job da valutare ──────────────────────────────────
     if total == 0:
-        _render_empty_state("Non ci sono annunci da valutare adesso.")
+        _render_empty_state("Non ci sono annunci da valutare adesso", profile_id, cfg)
         return
 
     # ── digest completato ─────────────────────────────────────────────────────
     if idx >= total:
-        st.success(f"Hai completato il digest di oggi: {total} annunci valutati o gestiti. 🎉")
+        render_empty_state(
+            "🎉",
+            f"Hai completato il digest di oggi ({total} annunci)",
+            "Ottimo lavoro. Puoi cercare nuovi annunci oppure rivedere quelli che hai salvato.",
+        )
+        col_a, col_b, col_c = st.columns([1, 2, 2])
+        with col_b:
+            state = refresh_state(profile_id)
+            is_active = bool(state and (state.get("running") or state.get("queued")) and engine_alive())
+            if st.button(
+                "🔄 Ricerca in corso..." if is_active else "🔄 Cerca altri annunci",
+                type="primary",
+                width="stretch",
+                disabled=is_active,
+                key="done_refresh_btn",
+            ):
+                _handle_refresh_button(profile_id, cfg)
+        with col_c:
+            nav_pages = st.session_state.get("_nav_pages", {})
+            if "bookmarked" in nav_pages and st.button("🔖 Vai ai salvati", width="stretch", key="done_saved_btn"):
+                st.switch_page(nav_pages["bookmarked"])
         ratings = _count_today_ratings(profile_id)
         if ratings:
             st.subheader("Voti di oggi")
             df = pd.DataFrame([{"voto": k, "annunci": v} for k, v in sorted(ratings.items())])
             st.bar_chart(df.set_index("voto"))
-        st.caption("Per vedere altri annunci, cercane di nuovi con il pulsante in alto.")
         return
 
     # ── contatore unico (solo nel main, non più duplicato in sidebar) ────────

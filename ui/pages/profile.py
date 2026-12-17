@@ -50,15 +50,15 @@ def _feedback_count(profile_id: int) -> int:
     return int(count)
 
 
-MODEL_OPTIONS = {"rocchio": "Base (Rocchio)", "lgbm": "Avanzato (LightGBM)"}
+MODEL_OPTIONS = {"rocchio": "Base", "lgbm": "Personalizzato"}
 
 
 def _on_model_change(profile_id: int, key: str) -> None:
     choice = st.session_state[key]
     if choice == "lgbm" and not has_model_checkpoint(profile_id):
-        # Il modello avanzato va prima addestrato (pagina Statistiche): intanto resta il base
+        # Il modello personalizzato va prima addestrato (pagina Statistiche): intanto resta il base
         st.session_state[key] = "rocchio"
-        st.toast("Il modello avanzato non è ancora addestrato: resta attivo il base.")
+        st.toast("Il modello personalizzato non è ancora addestrato: resta attivo il base.")
         return
     set_model_phase(profile_id, choice)
 
@@ -66,7 +66,7 @@ def _on_model_change(profile_id: int, key: str) -> None:
 def _model_selector(profile_id: int, phase: str) -> None:
     key = f"model_choice_{profile_id}"
     st.radio(
-        "Modello di ranking",
+        "Modello di selezione",
         options=list(MODEL_OPTIONS),
         format_func=MODEL_OPTIONS.get,
         index=list(MODEL_OPTIONS).index(phase) if phase in MODEL_OPTIONS else 0,
@@ -76,7 +76,7 @@ def _model_selector(profile_id: int, phase: str) -> None:
         args=(profile_id, key),
     )
     st.caption(
-        "Il base confronta gli annunci con il tuo profilo. L'avanzato impara dai tuoi voti "
+        "Il base confronta gli annunci con il tuo profilo. Quello personalizzato impara dai tuoi voti "
         "e va addestrato dalla pagina Statistiche."
     )
 
@@ -104,12 +104,13 @@ def run() -> None:
     with col_phase:
         _model_selector(active.id, phase)
     with col_fb:
-        st.metric("Feedback totali", fb_count, delta=None)
+        st.metric("Valutazioni totali", fb_count, delta=None)
 
     st.divider()
 
     # ── profilo testuale ───────────────────────────────────────────────────────
     st.subheader("Sintesi del profilo")
+    st.caption("Si aggiorna automaticamente man mano che valuti gli annunci, oppure quando modifichi i dati in Impostazioni.")
     st.write(profile["profile_text"] or "_Nessuna sintesi disponibile._")
 
     # ── dettagli onboarding ────────────────────────────────────────────────────

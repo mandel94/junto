@@ -11,6 +11,7 @@ Testi: ripuliti con ui.text.clean_text, poi escapati prima di andare nell'HTML.
 """
 from datetime import date as date_type
 import html
+import re
 
 import streamlit as st
 
@@ -59,6 +60,14 @@ def _extract_skills(job: dict, profile_skills: list[str], k: int = 3) -> list[st
 
 # ─── helper: modalità di lavoro ──────────────────────────────────────────────
 
+_JOB_TYPE_LABELS = {
+    "fulltime": "Tempo pieno",
+    "parttime": "Part-time",
+    "contract": "Contratto",
+    "internship": "Stage",
+}
+
+
 def _work_mode_label(job: dict) -> str:
     is_remote = job.get("is_remote")
     job_type = (job.get("job_type") or "").lower()
@@ -69,10 +78,19 @@ def _work_mode_label(job: dict) -> str:
     return "in sede"
 
 
+_BOLD_RE = re.compile(r"\*\*(.+?)\*\*")
+_ITALIC_RE = re.compile(r"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)")
+_ESC_MD_RE = re.compile(r"\\([\\*_\-\.&])")
+
+
 def _show_description_text(text: str) -> None:
-    """Testo grezzo dell'annuncio: niente markdown interpretato, a capo preservati."""
+    """Testo dell'annuncio sanitizzato: converte grassetto/corsivo markdown ed evita HTML raw."""
+    cleaned = _ESC_MD_RE.sub(r"\1", text)
+    escaped = html.escape(cleaned)
+    formatted = _BOLD_RE.sub(r"<strong>\1</strong>", escaped)
+    formatted = _ITALIC_RE.sub(r"<em>\1</em>", formatted)
     st.markdown(
-        f'<div style="white-space: pre-wrap">{html.escape(text)}</div>',
+        f'<div style="white-space: pre-wrap; line-height: 1.5">{formatted}</div>',
         unsafe_allow_html=True,
     )
 
@@ -91,7 +109,8 @@ def render_job_card(job: dict, show_rating: bool = True) -> None:
     title = html.escape(clean_text(job.get("title")) or "-")
     company = html.escape(clean_text(job.get("company")) or "Azienda sconosciuta")
     location = html.escape(clean_text(job.get("location")))
-    job_type = job.get("job_type") or ""
+    job_type_raw = (job.get("job_type") or "").strip().lower()
+    job_type = _JOB_TYPE_LABELS.get(job_type_raw, job.get("job_type") or "")
     sal_min = job.get("salary_min")
     sal_max = job.get("salary_max")
     sal_cur = job.get("salary_currency") or "€"
@@ -183,7 +202,7 @@ def render_job_card(job: dict, show_rating: bool = True) -> None:
                 st.text_input("👍 Mi piace perché…", key=f"like_reason_{job_id}")
                 st.text_input("👎 Non mi piace perché…", key=f"dislike_reason_{job_id}")
 
-            cols = st.columns(7)
+            cols = st.columns([1, 1, 1, 1, 1, 1.35, 1.15])
             LABELS = {1: "😑 1", 2: "🤔 2", 3: "😶 3", 4: "👍 4", 5: "🔥 5"}
             for i, (rating, label) in enumerate(LABELS.items()):
                 with cols[i]:

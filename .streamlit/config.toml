@@ -6,12 +6,15 @@
 
 [theme]
 base = "light"
-primaryColor = "#1E4FD8"
-backgroundColor = "#FFF8D6"
-secondaryBackgroundColor = "#FFFFFF"
-textColor = "#0B1B3A"
+primaryColor = "#2563EB"
+backgroundColor = "#F4F7FC"
+secondaryBackgroundColor = "#EDF2FA"
+textColor = "#111827"
 font = "sans serif"
 
 [server]
 # Porta dell'app. 8501 è spesso occupata da altre app Streamlit: qui usiamo 8520.
 port = 8520
+
+[client]
+toolbarMode = "minimal"

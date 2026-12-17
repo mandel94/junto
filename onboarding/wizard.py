@@ -44,7 +44,7 @@ EXCLUDED_SECTORS = [
 
 def run() -> None:
     st.title("Benvenuto in Junto 👋")
-    st.markdown("Rispondi a queste domande una volta sola - il tuo profilo verrà usato per personalizzare il ranking dei job.")
+    st.markdown("Rispondi a queste domande una volta sola: il tuo profilo verrà usato per personalizzare la selezione degli annunci.")
     logger.info("Onboarding wizard started")
 
     if "ob_step" not in st.session_state:
@@ -68,7 +68,7 @@ def run() -> None:
             st.rerun()
 
     step = st.session_state.ob_step
-    st.progress((step) / (len(STEPS) - 1), text=f"Passo {step + 1} di {len(STEPS)}: {STEPS[step]}")
+    st.progress((step + 1) / len(STEPS), text=f"Passo {step + 1} di {len(STEPS)} · {STEPS[step]}")
     st.divider()
 
     if step == 0:
@@ -118,12 +118,14 @@ def _step_a() -> None:
     a["current_role"] = st.text_input(
         "Qual è il tuo ruolo attuale o più recente?",
         key=_k(a, "current_role", ""),
-        placeholder="es. Backend Engineer, Data Analyst…",
+        placeholder="es. Backend Engineer, Data Analyst...",
+        help="Serve per cercare annunci con titoli in linea con il tuo percorso.",
     )
     a["experience_years"] = st.selectbox(
         "Quanti anni di esperienza hai in totale?",
         ["0–1", "2–5", "6–10", "10+"],
         key=_k(a, "experience_years", "2–5"),
+        help="Aiuta a mettere in evidenza le offerte più adatte alla tua esperienza.",
     )
     a["industries"] = multiselect(
         "In quale settore/industria hai lavorato principalmente?",
@@ -134,9 +136,17 @@ def _step_a() -> None:
         "Altro settore (specifica, opzionale)",
         key=_k(a, "industries_other", ""),
     )
+    seniority_labels = {
+        "junior": "Junior",
+        "mid": "Intermedio",
+        "senior": "Senior",
+        "lead": "Lead / Responsabile",
+        "exec": "Dirigente",
+    }
     a["seniority_target"] = st.selectbox(
-        "Qual è il tuo livello di seniority target?",
+        "Qual è il tuo livello cercato?",
         ["junior", "mid", "senior", "lead", "exec"],
+        format_func=lambda v: seniority_labels.get(v, v),
         key=_k(a, "seniority_target", "mid"),
     )
 
@@ -156,6 +166,7 @@ def _step_b() -> None:
         "Elenca le tue 5 competenze tecniche principali (separate da virgola)",
         key=_k(a, "skills", ""),
         placeholder="es. Python, SQL, AWS, React, Docker",
+        help="Verranno evidenziate sugli annunci compatibili nel Digest.",
     )
     a["soft_skills"] = st.text_area(
         "Competenze trasversali che vuoi valorizzare (opzionale)",
@@ -165,7 +176,8 @@ def _step_b() -> None:
     a["skills_to_learn"] = st.text_input(
         "Tecnologie/strumenti che vuoi imparare (opzionale)",
         key=_k(a, "skills_to_learn", ""),
-        placeholder="es. Rust, Kubernetes, LLM fine-tuning",
+        placeholder="es. Rust, Kubernetes, automazione AI",
+        help="Utile per includere anche ruoli con margine di crescita.",
     )
 
     col1, col2 = st.columns(2)
@@ -206,7 +218,7 @@ def _step_c() -> None:
     )
     a["location"] = ", ".join([GEO_AREAS[g] for g in a["geo_areas"]] + _split(a["cities"]))
     a["relocation"] = st.selectbox(
-        "Disponibile a trasferte o relocation?",
+        "Disponibile a trasferte o trasferimento?",
         ["no", "occasionali", "sì"],
         key=_k(a, "relocation", "no"),
     )

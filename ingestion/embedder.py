@@ -3,6 +3,13 @@ Batch embedding con sentence-transformers (intfloat/multilingual-e5-base).
 Espone due funzioni pubbliche: embed_texts() e embed_single().
 """
 import logging
+import os
+
+# Forza modalità offline prima dell'import per evitare richieste HTTP a Hugging Face
+# quando il modello è già in cache locale.
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+
 import numpy as np
 from sentence_transformers import SentenceTransformer
 
@@ -25,9 +32,17 @@ def _get_model() -> SentenceTransformer:
         logger.info("Loading embedding model: %s", MODEL_NAME)
         try:
             _model = SentenceTransformer(MODEL_NAME, local_files_only=True)
-        except OSError:
+        except (OSError, ValueError):
             logger.info("Model not in local cache, downloading %s", MODEL_NAME)
-            _model = SentenceTransformer(MODEL_NAME)
+            prev_hf = os.environ.pop("HF_HUB_OFFLINE", None)
+            prev_tr = os.environ.pop("TRANSFORMERS_OFFLINE", None)
+            try:
+                _model = SentenceTransformer(MODEL_NAME)
+            finally:
+                if prev_hf is not None:
+                    os.environ["HF_HUB_OFFLINE"] = prev_hf
+                if prev_tr is not None:
+                    os.environ["TRANSFORMERS_OFFLINE"] = prev_tr
         logger.debug("Embedding model loaded successfully")
     return _model
 

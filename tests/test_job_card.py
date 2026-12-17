@@ -1,7 +1,9 @@
-"""Mapping della posizione "Top X%" verso la classe del badge."""
+"""Mapping della posizione "Top X%" verso la classe del badge e rendering testo."""
 import pytest
 
-from ui.components.job_card import top_badge_class
+from ui.components import job_card
+from ui.components.job_card import _show_description_text, top_badge_class
+from ui.text import clean_text
 
 
 @pytest.mark.parametrize("share, expected", [
@@ -14,3 +16,21 @@ from ui.components.job_card import top_badge_class
 ])
 def test_top_badge_class_thresholds(share, expected):
     assert top_badge_class(share) == expected
+
+
+def test_show_description_text_formats_markdown_and_escapes_html(monkeypatch):
+    rendered = []
+    monkeypatch.setattr(job_card.st, "markdown", lambda html_str, **kw: rendered.append(html_str))
+
+    raw = clean_text("**Senior** *Dev* &amp; <script>alert(1)</script>")
+    _show_description_text(raw)
+    _show_description_text("<img src=x onerror=alert(1)>")
+
+    assert len(rendered) == 2
+    out = rendered[0]
+    assert "<strong>Senior</strong>" in out
+    assert "<em>Dev</em>" in out
+    assert "&amp;amp;" not in out
+    assert "&amp;" in out
+    assert "<script>" not in out
+    assert "&lt;img src=x onerror=alert(1)&gt;" in rendered[1]

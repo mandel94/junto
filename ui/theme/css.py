@@ -24,6 +24,46 @@ def _variables(theme: dict) -> str:
     return "\n".join(lines)
 
 
+def _glass_variables(theme_name: str | None, theme: dict) -> str:
+    is_glass = theme_name == "frosted_glass"
+    if is_glass:
+        extra = {
+            "glass-bg": "rgba(255, 255, 255, 0.76)",
+            "glass-bg-strong": "rgba(255, 255, 255, 0.86)",
+            "glass-bg-subtle": "rgba(255, 255, 255, 0.58)",
+            "glass-border-light": "rgba(255, 255, 255, 0.85)",
+            "glass-border-outer": "rgba(148, 163, 184, 0.25)",
+            "glass-blur": "14px",
+            "glass-blur-sidebar": "16px",
+            "glass-shadow": "0 8px 28px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04)",
+            "glass-radius": "16px",
+            "text-primary": "#111827",
+            "text-secondary": "#374151",
+            "mesh-bg": (
+                "radial-gradient(circle at 12% 18%, rgba(219, 234, 254, 0.85) 0%, transparent 45%), "
+                "radial-gradient(circle at 86% 14%, rgba(237, 233, 254, 0.75) 0%, transparent 42%), "
+                "radial-gradient(circle at 78% 84%, rgba(252, 231, 243, 0.75) 0%, transparent 46%), "
+                "linear-gradient(135deg, #F4F7FC 0%, #EEF2FF 55%, #F8FAFC 100%)"
+            ),
+        }
+    else:
+        extra = {
+            "glass-bg": theme["colors"]["surface"],
+            "glass-bg-strong": theme["colors"]["surface"],
+            "glass-bg-subtle": theme["colors"]["surface_muted"],
+            "glass-border-light": theme["colors"]["border"],
+            "glass-border-outer": theme["colors"]["border"],
+            "glass-blur": "0px",
+            "glass-blur-sidebar": "0px",
+            "glass-shadow": SHARED["shadow_card"],
+            "glass-radius": SHARED["radius_lg"],
+            "text-primary": theme["colors"]["text"],
+            "text-secondary": theme["colors"]["text_muted"],
+            "mesh-bg": theme["colors"]["background"],
+        }
+    return "\n".join(f"  --{k}: {v};" for k, v in extra.items())
+
+
 def build_css(theme_name: str | None) -> str:
     theme = get_theme(theme_name)
     return f"""
@@ -32,13 +72,27 @@ def build_css(theme_name: str | None) -> str:
 
 :root {{
 {_variables(theme)}
+{_glass_variables(theme_name, theme)}
 }}
 
 /* ── base ─────────────────────────────────────────────── */
 html, body, .stApp {{
   font-family: var(--font-body) !important;
-  color: var(--text) !important;
+  color: var(--text-primary) !important;
   background-color: var(--background) !important;
+}}
+[data-testid="stAppViewContainer"] {{
+  background: var(--mesh-bg) !important;
+  background-attachment: fixed !important;
+}}
+[data-testid="stHeader"] {{
+  background: transparent !important;
+}}
+[data-testid="stSidebar"] > div:first-child {{
+  background: var(--glass-bg-strong) !important;
+  backdrop-filter: blur(var(--glass-blur-sidebar));
+  -webkit-backdrop-filter: blur(var(--glass-blur-sidebar));
+  border-right: 1px solid var(--glass-border-outer) !important;
 }}
 h1, h2, h3, .junto-card-title {{
   font-family: var(--font-display) !important;
@@ -52,6 +106,10 @@ h1, h2, h3, .junto-card-title {{
 [data-testid="stWidgetLabel"], button {{
   font-family: var(--font-body) !important;
 }}
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] * {{
+  color: var(--text-secondary) !important;
+  opacity: 1 !important;
+}}
 [data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li {{
   font-size: 1rem;
   line-height: 1.6;
@@ -61,11 +119,87 @@ h1, h2, h3, .junto-card-title {{
   outline-offset: 2px;
 }}
 
-/* ── card ─────────────────────────────────────────────── */
+/* ── animazioni e card ───────────────────────────────── */
+@keyframes juntoFadeSlideIn {{
+  from {{
+    opacity: 0;
+    transform: translateY(6px);
+  }}
+  to {{
+    opacity: 1;
+    transform: translateY(0);
+  }}
+}}
 [data-testid="stVerticalBlockBorderWrapper"] > div {{
-  background: var(--surface);
-  border-radius: var(--radius-lg) !important;
-  box-shadow: var(--shadow-card);
+  background: var(--glass-bg) !important;
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--glass-border-outer) !important;
+  border-radius: var(--glass-radius) !important;
+  box-shadow: inset 0 1px 0 0 var(--glass-border-light), var(--glass-shadow) !important;
+  transition: transform var(--motion-base) ease, box-shadow var(--motion-base) ease;
+  animation: juntoFadeSlideIn var(--motion-base) ease-out both;
+}}
+[data-testid="stVerticalBlockBorderWrapper"] > div:hover {{
+  transform: translateY(-1px);
+}}
+[data-testid="stMetric"] {{
+  background: var(--glass-bg) !important;
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--glass-border-outer);
+  border-radius: var(--glass-radius);
+  box-shadow: inset 0 1px 0 0 var(--glass-border-light), var(--glass-shadow);
+  padding: var(--space-3) var(--space-4);
+  animation: juntoFadeSlideIn var(--motion-base) ease-out both;
+}}
+.junto-empty-state {{
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--glass-border-outer);
+  border-radius: var(--glass-radius);
+  box-shadow: inset 0 1px 0 0 var(--glass-border-light), var(--glass-shadow);
+  padding: var(--space-5) var(--space-4);
+  text-align: center;
+  margin: var(--space-3) 0;
+  animation: juntoFadeSlideIn var(--motion-base) ease-out both;
+}}
+.junto-empty-icon {{
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  margin: 0 auto var(--space-3) auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--action-soft);
+  color: var(--action);
+  font-size: 1.6rem;
+  border: 1px solid var(--glass-border-light);
+}}
+.junto-empty-title {{
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: var(--space-1);
+}}
+.junto-empty-desc {{
+  color: var(--text-secondary);
+  font-size: 0.96rem;
+  line-height: 1.5;
+  max-width: 520px;
+  margin: 0 auto;
+}}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {{
+  [data-testid="stVerticalBlockBorderWrapper"] > div,
+  [data-testid="stMetric"] {{
+    background: rgba(255, 255, 255, 0.95) !important;
+  }}
+  [data-testid="stSidebar"] > div:first-child {{
+    background: rgba(255, 255, 255, 0.97) !important;
+  }}
 }}
 .junto-card-title {{
   font-weight: 700;
@@ -160,19 +294,36 @@ h1, h2, h3, .junto-card-title {{
   /* due righe di altezza minima: le card con nome su una riga restano allineate a quelle con nome su due */
   min-height: 2.6em; display: flex; align-items: center; justify-content: center;
 }}
+[data-testid="stVerticalBlockBorderWrapper"] > div > [data-testid="stVerticalBlock"] {{
+  justify-content: space-between;
+}}
+[data-testid="stMetricValue"], [data-testid="stMetricValue"] > div {{
+  font-size: 1.9rem !important;
+  font-weight: 700 !important;
+  color: var(--text) !important;
+  line-height: 1.15 !important;
+}}
 
 /* ── bottoni nativi di Streamlit (solo forma, i colori vengono da config.toml) ── */
 [data-testid="stBaseButton-secondary"], [data-testid="stBaseButton-primary"] {{
   border-radius: var(--radius-md) !important;
-  transition: transform var(--motion-fast) ease, filter var(--motion-fast) ease;
+  transition: transform var(--motion-fast) ease, box-shadow var(--motion-fast) ease, filter var(--motion-fast) ease;
 }}
 [data-testid="stBaseButton-secondary"]:hover, [data-testid="stBaseButton-primary"]:hover {{
   transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}}
+[data-testid="stBaseButton-secondary"]:active, [data-testid="stBaseButton-primary"]:active {{
+  transform: translateY(0) scale(0.98);
 }}
 
 /* ── accessibilità ───────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {{
-  * {{ transition: none !important; animation-duration: 0.01ms !important; }}
+  *, *::before, *::after {{
+    transition: none !important;
+    animation: none !important;
+    animation-duration: 0.01ms !important;
+  }}
 }}
 </style>
 """

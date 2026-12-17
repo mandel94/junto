@@ -92,29 +92,29 @@ def run() -> None:
     min_feedback_to_train = int(load_settings().get("lgbm", {}).get("min_feedback_to_train", 30))
 
     # ── Retrain Model: nel pannello principale (anche senza dati ancora) ──────
-    st.subheader("🤖 Modello di ranking")
+    st.subheader("🤖 Modello di selezione")
     st.markdown(
         "Con almeno "
-        f"**{min_feedback_to_train} valutazioni** puoi addestrare il modello **avanzato** (LightGBM). "
+        f"**{min_feedback_to_train} valutazioni** puoi addestrare il modello **personalizzato**. "
         "Il nuovo modello viene salvato solo se è più preciso del precedente. "
         "Lo usi solo dopo averlo selezionato nella pagina Profilo."
     )
     if feedback_count < min_feedback_to_train:
         st.button(
-            f"🔒 Addestra il modello avanzato ({feedback_count}/{min_feedback_to_train} valutazioni)",
+            f"🔒 Addestra il modello personalizzato ({feedback_count}/{min_feedback_to_train} valutazioni)",
             disabled=True,
         )
         st.caption(f"Ti mancano ancora {min_feedback_to_train - feedback_count} valutazioni per sbloccarlo.")
     elif st.button(
-        f"🚀 Addestra il modello avanzato ({feedback_count} valutazioni)",
+        f"🚀 Addestra il modello personalizzato ({feedback_count} valutazioni)",
         key="retrain_model_btn",
     ):
         if profile_id:
-            with st.spinner("Addestramento del modello avanzato in corso…"):
+            with st.spinner("Addestramento del modello personalizzato in corso..."):
                 try:
                     improved = maybe_retrain(profile_id, min_feedback=min_feedback_to_train)
                     if improved:
-                        st.success("Modello avanzato salvato. Per usarlo, selezionalo nella pagina Profilo.")
+                        st.success("Modello personalizzato salvato. Per usarlo, selezionalo nella pagina Profilo.")
                     else:
                         st.info("Il nuovo modello non è più preciso di quello salvato: non è stato salvato nulla.")
                 except Exception as e:
@@ -145,8 +145,20 @@ def run() -> None:
 
     st.divider()
 
-    # ── distribuzione rating ──────────────────────────────────────────────────
-    st.subheader("Distribuzione dei rating")
+    chart_margin = dict(l=20, r=36, t=32, b=32)
+    transparent_bg = dict(
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(color="#111827"),
+    )
+    axis_style = dict(
+        automargin=True,
+        tickfont=dict(color="#374151"),
+        title_font=dict(color="#111827"),
+    )
+
+    # ── distribuzione voti ────────────────────────────────────────────────────
+    st.subheader("Distribuzione dei voti")
     rating_counts = df["rating"].value_counts().sort_index().reset_index()
     rating_counts.columns = ["rating", "count"]
     rating_counts["label"] = rating_counts["rating"].map(RATING_EMOJI)
@@ -155,53 +167,68 @@ def run() -> None:
         x="label",
         y="count",
         color="count",
-        color_continuous_scale="Blues",
-        labels={"label": "Rating", "count": "Numero job"},
+        color_continuous_scale=[[0.0, "#60A5FA"], [1.0, "#1E3A8A"]],
+        labels={"label": "Voto", "count": "Numero annunci"},
     )
-    fig_dist.update_layout(showlegend=False, coloraxis_showscale=False)
-    st.plotly_chart(fig_dist)
+    fig_dist.update_traces(marker_line_color="#1D4ED8", marker_line_width=1)
+    fig_dist.update_layout(showlegend=False, coloraxis_showscale=False, margin=chart_margin, **transparent_bg)
+    fig_dist.update_xaxes(**axis_style)
+    fig_dist.update_yaxes(**axis_style)
+    st.plotly_chart(fig_dist, use_container_width=True, config={"displayModeBar": False})
 
-    # ── rating nel tempo ──────────────────────────────────────────────────────
-    st.subheader("Rating nel tempo")
+    # ── voti nel tempo ────────────────────────────────────────────────────────
+    st.subheader("Valutazioni nel tempo")
     time_df = (
         df.groupby(["rated_date", "rating"])
         .size()
         .reset_index(name="count")
+        .sort_values("rated_date")
     )
     time_df["label"] = time_df["rating"].map(RATING_EMOJI)
-    fig_time = px.line(
+    time_df["data_str"] = pd.to_datetime(time_df["rated_date"]).dt.strftime("%d/%m/%Y")
+    ordered_dates = list(dict.fromkeys(time_df["data_str"]))
+    fig_time = px.bar(
         time_df,
-        x="rated_date",
+        x="data_str",
         y="count",
         color="label",
-        markers=True,
-        labels={"rated_date": "Data", "count": "Job", "label": "Rating"},
+        barmode="stack",
+        category_orders={"data_str": ordered_dates},
+        labels={"data_str": "Data", "count": "Annunci", "label": "Voto"},
     )
-    st.plotly_chart(fig_time)
+    fig_time.update_layout(xaxis_type="category", margin=chart_margin, **transparent_bg)
+    fig_time.update_xaxes(**axis_style)
+    fig_time.update_yaxes(**axis_style)
+    st.plotly_chart(fig_time, use_container_width=True, config={"displayModeBar": False})
 
     # ── fonti ─────────────────────────────────────────────────────────────────
-    st.subheader("Fonti migliori (media rating)")
+    st.subheader("Fonti migliori (media voti)")
     source_df = (
         df.groupby("source")["rating"]
         .agg(["mean", "count"])
         .reset_index()
-        .rename(columns={"mean": "rating_medio", "count": "job_valutati"})
-        .sort_values("rating_medio", ascending=False)
+        .rename(columns={"mean": "voto_medio", "count": "annunci_valutati"})
+        .sort_values("voto_medio", ascending=False)
     )
     source_df["source"] = source_df["source"].str.capitalize()
+    source_df["annunci_label"] = source_df["annunci_valutati"].apply(
+        lambda n: f"{n} annuncio" if n == 1 else f"{n} annunci"
+    )
     fig_src = px.bar(
         source_df,
         x="source",
-        y="rating_medio",
-        text="job_valutati",
-        color="rating_medio",
+        y="voto_medio",
+        text="annunci_label",
+        color="voto_medio",
         color_continuous_scale="RdYlGn",
         range_color=[1, 5],
-        labels={"source": "Fonte", "rating_medio": "Rating medio", "text": "# job"},
+        labels={"source": "Fonte", "voto_medio": "Voto medio", "text": "Annunci"},
     )
-    fig_src.update_traces(texttemplate="%{text} job", textposition="outside")
-    fig_src.update_layout(coloraxis_showscale=False, yaxis_range=[0, 5.5])
-    st.plotly_chart(fig_src)
+    fig_src.update_traces(texttemplate="%{text}", textposition="outside", textfont=dict(color="#111827"), cliponaxis=False)
+    fig_src.update_layout(coloraxis_showscale=False, yaxis_range=[0, 5.8], margin=chart_margin, **transparent_bg)
+    fig_src.update_xaxes(**axis_style)
+    fig_src.update_yaxes(**axis_style)
+    st.plotly_chart(fig_src, use_container_width=True, config={"displayModeBar": False})
 
     # ── remoto vs presenza ────────────────────────────────────────────────────
     col_l, col_r = st.columns(2)
@@ -214,18 +241,38 @@ def run() -> None:
         remote_counts = remote_df["modalità"].value_counts().reset_index()
         remote_counts.columns = ["modalità", "count"]
         fig_rem = px.pie(remote_counts, names="modalità", values="count", hole=0.4)
-        st.plotly_chart(fig_rem)
+        fig_rem.update_traces(textposition="inside", textinfo="percent+label")
+        fig_rem.update_layout(
+            margin=dict(l=16, r=16, t=24, b=48),
+            showlegend=True,
+            legend=dict(orientation="h", yanchor="top", y=-0.12, xanchor="center", x=0.5, font=dict(color="#111827")),
+            **transparent_bg,
+        )
+        st.plotly_chart(fig_rem, use_container_width=True, config={"displayModeBar": False})
 
     with col_r:
         st.subheader("Sessioni nel tempo")
         if not sessions_df.empty:
-            fig_sess = px.bar(
-                sessions_df,
-                x="session_date",
-                y=["jobs_shown", "jobs_rated"],
-                barmode="overlay",
-                labels={"session_date": "Data", "value": "Job", "variable": ""},
+            sess_plot = sessions_df.copy().sort_values("session_date")
+            sess_plot["data_str"] = pd.to_datetime(sess_plot["session_date"]).dt.strftime("%d/%m/%Y")
+            sess_plot = sess_plot.rename(
+                columns={"jobs_shown": "Annunci proposti", "jobs_rated": "Annunci valutati"}
             )
-            st.plotly_chart(fig_sess)
+            fig_sess = px.bar(
+                sess_plot,
+                x="data_str",
+                y=["Annunci proposti", "Annunci valutati"],
+                barmode="group",
+                labels={"data_str": "Data", "value": "Annunci", "variable": ""},
+            )
+            fig_sess.update_layout(
+                xaxis_type="category",
+                margin=dict(l=20, r=20, t=52, b=32),
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="center", x=0.5, font=dict(color="#111827")),
+                **transparent_bg,
+            )
+            fig_sess.update_xaxes(**axis_style)
+            fig_sess.update_yaxes(**axis_style)
+            st.plotly_chart(fig_sess, use_container_width=True, config={"displayModeBar": False})
         else:
             st.info("Nessuna sessione registrata.")

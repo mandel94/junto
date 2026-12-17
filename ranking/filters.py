@@ -25,6 +25,7 @@ DEFAULT_FILTERS: dict = {
     "seniority": [],              # "junior", "mid", "senior", "lead", "exec"
     "job_types": [],              # "fulltime", "parttime", "contract", "internship"
     "max_age_days": 0,            # 0 = usa il limite generale (settings.yaml)
+    "excluded_title_keywords": [], # parole da escludere solo nel titolo
     "excluded_keywords": [],      # parole nel titolo o nel nome dell'azienda
     "excluded_sectors": [],
 }
@@ -104,6 +105,7 @@ def normalize(raw: dict | None) -> dict:
     out["seniority"] = [s for s in out["seniority"] if s in SENIORITY]
     out["job_types"] = [t for t in out["job_types"] if t in JOB_TYPES]
     out["cities"] = _list(raw.get("cities"))
+    out["excluded_title_keywords"] = _list(raw.get("excluded_title_keywords"))
     out["excluded_keywords"] = _list(raw.get("excluded_keywords"))
     out["include_unknown_size"] = bool(raw.get("include_unknown_size", True))
     for key in ("min_salary", "max_age_days"):
@@ -155,8 +157,9 @@ def summarize(filters: dict) -> list[str]:
         parts.append("Contratto: " + ", ".join(JOB_TYPES[t] for t in f["job_types"]))
     if f["max_age_days"]:
         parts.append(MAX_AGE_CHOICES.get(f["max_age_days"], f"Ultimi {f['max_age_days']} giorni"))
-    if f["excluded_keywords"] or f["excluded_sectors"]:
-        parts.append("Esclusioni: " + ", ".join(f["excluded_keywords"] + f["excluded_sectors"]))
+    exclusions = f["excluded_title_keywords"] + f["excluded_keywords"] + f["excluded_sectors"]
+    if exclusions:
+        parts.append("Esclusioni: " + ", ".join(exclusions))
     return parts
 
 
@@ -272,6 +275,10 @@ def filter_clause(filters: dict | None) -> tuple[str, list]:
     if f["max_age_days"]:
         clauses.append("COALESCE(j.date_posted, j.scraped_at::date) >= CURRENT_DATE - make_interval(days => %s)")
         params.append(f["max_age_days"])
+
+    if f["excluded_title_keywords"]:
+        clauses.append("NOT (j.title ILIKE ANY(%s))")
+        params.append([_like(k) for k in f["excluded_title_keywords"]])
 
     if f["excluded_keywords"]:
         clauses.append("NOT (j.title ILIKE ANY(%s) OR COALESCE(j.company, '') ILIKE ANY(%s))")

@@ -29,6 +29,10 @@ from ranking.filters import (
 
 EXPERIENCE = ["0–1", "2–5", "6–10", "10+"]
 SENIORITY_TARGET = ["junior", "mid", "senior", "lead", "exec"]
+SENIORITY_LABELS = {
+    "junior": "Junior", "mid": "Intermedio", "senior": "Senior",
+    "lead": "Lead / Responsabile", "exec": "Dirigente",
+}
 WORK_MODE_PREF = ["remoto", "ibrido", "in presenza"]
 RELOCATION = ["no", "occasionali", "sì"]
 
@@ -102,6 +106,12 @@ def _filters_tab(profile) -> None:
                            key=_seed(k("age"), current["max_age_days"] if current["max_age_days"] in MAX_AGE_CHOICES else 0))
 
         st.subheader("Cosa escludere")
+        title_keywords = st.text_input(
+            "Parole chiave da escludere nei titoli (opzionale, separate da virgola)",
+            key=_seed(k("title_keywords"), ", ".join(current["excluded_title_keywords"])),
+            placeholder="es. stage, tirocinio, sales, agente",
+            help="Esclude gli annunci che contengono queste parole nel titolo (sia per i consigliati sia per l'esplorazione).",
+        )
         keywords = st.text_area("Parole da escludere nel titolo o nel nome dell'azienda, separate da virgola",
                                 key=_seed(k("keywords"), ", ".join(current["excluded_keywords"])),
                                 placeholder="es. Sales Manager, stage")
@@ -117,7 +127,9 @@ def _filters_tab(profile) -> None:
     new = normalize({}) if reset else normalize({
         "geo_areas": areas, "cities": cities, "work_modes": modes, "company_sizes": sizes,
         "include_unknown_size": unknown, "min_salary": salary, "seniority": seniority,
-        "job_types": job_types, "max_age_days": age, "excluded_keywords": keywords,
+        "job_types": job_types, "max_age_days": age,
+        "excluded_title_keywords": title_keywords,
+        "excluded_keywords": keywords,
         "excluded_sectors": sectors,
     })
     where_changed = (new["geo_areas"], new["cities"]) != (current["geo_areas"], current["cities"])
@@ -125,7 +137,7 @@ def _filters_tab(profile) -> None:
     reset_digest_state()
     if reset:
         for name in ("areas", "cities", "modes", "sizes", "unknown", "salary", "seniority", "types",
-                     "age", "keywords", "sectors"):
+                     "age", "title_keywords", "keywords", "sectors"):
             st.session_state.pop(k(name), None)
     if where_changed:
         from ingestion.prep_engine import request as request_preparation
@@ -158,6 +170,7 @@ def _details_tab(profile) -> None:
         exp = st.selectbox("Anni di esperienza", EXPERIENCE,
                            key=_seed(k("exp"), _choice(EXPERIENCE, a.get("experience_years"), "2–5")))
         target = st.selectbox("Livello cercato", SENIORITY_TARGET,
+                              format_func=lambda v: SENIORITY_LABELS.get(v, v),
                               key=_seed(k("target"), _choice(SENIORITY_TARGET, a.get("seniority_target"), "mid")))
         industries = multiselect("Settori in cui hai lavorato", INDUSTRIES,
                                     key=_seed(k("industries"), [i for i in a.get("industries", []) if i in INDUSTRIES]))
@@ -167,14 +180,14 @@ def _details_tab(profile) -> None:
         learn = st.text_input("Cosa vuoi imparare", key=_seed(k("learn"), a.get("skills_to_learn", "")))
         mode = st.selectbox("Modalità di lavoro preferita", WORK_MODE_PREF,
                             key=_seed(k("mode"), _choice(WORK_MODE_PREF, a.get("work_mode"), "ibrido")))
-        reloc = st.selectbox("Trasferte o relocation", RELOCATION,
+        reloc = st.selectbox("Trasferte o trasferimento", RELOCATION,
                              key=_seed(k("reloc"), _choice(RELOCATION, a.get("relocation"), "no")))
         col1, col2 = st.columns(2)
         sal_min = col1.number_input("Stipendio atteso minimo (€/anno)", min_value=0, step=5_000,
                                     key=_seed(k("sal_min"), int(a.get("salary_min") or 0)))
         sal_max = col2.number_input("Stipendio atteso massimo (€/anno)", min_value=0, step=5_000,
                                     key=_seed(k("sal_max"), int(a.get("salary_max") or 0)))
-        st.caption("Salvando rigenero la sintesi del profilo, che guida la ricerca e il ranking. "
+        st.caption("Salvando rigenero la sintesi del profilo, che guida la ricerca e la selezione degli annunci. "
                    "Ci vuole circa mezzo minuto.")
         saved = st.form_submit_button("Salva e rigenera il profilo", type="primary")
 
