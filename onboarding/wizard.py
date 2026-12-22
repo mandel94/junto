@@ -12,6 +12,8 @@ from pathlib import Path
 import streamlit as st
 
 from db.connection import get_connection
+from demo.mode import is_demo_mode
+from demo.synthesizer import synthesize_profile_deterministic
 from ollama_client import get_ollama_client, get_ollama_model
 from db.logging_config import initialize_logging
 from ui.widgets import multiselect
@@ -56,6 +58,10 @@ def run() -> None:
     if st.session_state.get("ob_done"):
         _step_done()
         return
+
+    if is_demo_mode():
+        from demo.ui import render_demo_wizard_notice
+        render_demo_wizard_notice()
 
     # Se ci sono già profili, l'utente può tornare alla selezione senza crearne uno nuovo
     from db.profiles import list_profiles
@@ -350,7 +356,8 @@ def _build_with_progress(answers: dict) -> tuple[str, bool, object]:
         except Exception as exc:  # noqa: BLE001 - l'errore torna al thread della pagina
             result["error"] = exc
 
-    expected = _expected_seconds()
+    demo = is_demo_mode()
+    expected = 3.5 if demo else _expected_seconds()
     started = time.time()
     bar = st.progress(0.0, text="Sto creando il tuo profilo")
     thread = threading.Thread(target=_work, daemon=True)
@@ -365,7 +372,8 @@ def _build_with_progress(answers: dict) -> tuple[str, bool, object]:
     thread.join()
     if "error" in result:
         raise result["error"]
-    _remember_duration(time.time() - started)
+    if not demo:
+        _remember_duration(time.time() - started)
     bar.progress(1.0, text="Profilo creato")
     return result["value"]
 
@@ -413,7 +421,10 @@ def _step_summary() -> None:
 def _step_done() -> None:
     done = st.session_state["ob_done"]
     st.header("Il tuo profilo è pronto")
-    if not done.get("llm"):
+    if is_demo_mode():
+        from demo.ui import render_demo_synthesis_notice
+        render_demo_synthesis_notice()
+    elif not done.get("llm"):
         st.warning("Ho usato una sintesi semplificata del profilo. "
                    "Puoi rigenerarla in qualsiasi momento dalla pagina Impostazioni.")
     if st.button("Apri il Daily Digest →", type="primary", key="open_digest"):
@@ -427,9 +438,13 @@ def _step_done() -> None:
 
 def _synthesize_profile(answers: dict) -> tuple[str, bool]:
     """
-    Restituisce (testo, generato_dall_llm). Se Ollama non risponde usa un testo
-    semplificato e lo segnala, così la UI può avvisare l'utente.
+    Restituisce (testo, generato_dall_llm). In modalità demo usa un generatore
+    deterministico senza chiamare Ollama. In produzione, se Ollama non risponde usa
+    un testo semplificato e lo segnala, così la UI può avvisare l'utente.
     """
+    if is_demo_mode():
+        return synthesize_profile_deterministic(answers), False
+
     model = get_ollama_model()
 
     logger.debug("Synthesizing profile with LLM: %s", model)

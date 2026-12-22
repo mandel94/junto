@@ -86,3 +86,39 @@ def test_filters_clause_includes_excluded_title_keywords():
     sql, params = filters.filter_clause({"excluded_title_keywords": ["stage", "sales"]})
     assert "NOT (j.title ILIKE ANY(%s))" in sql
     assert ["%stage%", "%sales%"] in params
+
+
+def test_build_digest_defaults_to_10_and_backfills_when_offset_slice_fails_p40(monkeypatch):
+    # 60 annunci: con exploration_offset=50 lo slice [50..59] cade tutto sotto il 40° percentile.
+    # Il digest deve comunque raggiungere 10 annunci completando da [8..49].
+    scores = {jid: 0.95 - jid * 0.005 for jid in range(1, 61)}
+    meta = {jid: {"title": "Data Scientist", "location": "Milano", "is_remote": False} for jid in scores}
+    flt = filters.normalize({"cities": ["Milano"]})
+    monkeypatch.setattr(selector, "_load_profile_and_jobs_meta", lambda pid, ids: (flt, meta))
+
+    digest = selector.build_digest(1, epsilon=0.15, exploration_offset=50, min_similarity=0.35, scores=scores)
+
+    assert len(digest) == 10
+    assert len(set(digest)) == 10
+    assert set(range(1, 11)) == set(digest)
+
+
+def test_build_digest_lgbm_negative_scores_still_returns_10_jobs(monkeypatch):
+    # In fase LightGBM i punteggi sono in [-1.0, 1.0]: non devono essere filtrati da min_similarity (coseno).
+    scores = {jid: -0.42 - jid * 0.001 for jid in range(1, 54)}
+    meta = {jid: {"title": "AI Engineer", "location": "Milano", "is_remote": False} for jid in scores}
+    flt = filters.normalize({"cities": ["Milano"]})
+    monkeypatch.setattr(selector, "_load_profile_and_jobs_meta", lambda pid, ids: (flt, meta))
+
+    digest = selector.build_digest(
+        1,
+        n=10,
+        epsilon=0.15,
+        exploration_offset=50,
+        min_similarity=0.35,
+        scores=scores,
+        score_phase="lgbm",
+    )
+
+    assert len(digest) == 10
+    assert len(set(digest)) == 10

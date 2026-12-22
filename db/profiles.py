@@ -11,12 +11,15 @@ from datetime import datetime
 import streamlit as st
 
 from db.connection import get_connection
+from demo.mode import is_demo_mode
+from demo.store import get_demo_store
 
 ACTIVE_KEY = "profile_id"
 
 # Stato della pagina Digest e della sessione legato al profilo: va ricostruito quando cambia profilo
 DIGEST_STATE_KEYS = ["digest_ids", "digest_index", "digest_session_id", "digest_scores",
-                     "prefetch_buffer", "last_action", "profile_skills", "prep_requested"]
+                     "digest_score_phase", "prefetch_buffer", "last_action",
+                     "profile_skills", "prep_requested", "demo_refresh_exhausted"]
 SESSION_TRANSIENT_KEYS = ["refresh_reloaded", "refresh_summary", "flash",
                           "entering_profile", "creating_profile"]
 
@@ -31,7 +34,20 @@ class Profile:
     digest_filters: dict = field(default_factory=dict)
 
 
+def _profile_from_record(rec: dict) -> Profile:
+    return Profile(
+        id=rec["id"],
+        name=rec.get("name") or f"Profilo {rec['id']}",
+        onboarding_answers=rec["onboarding_answers"] if isinstance(rec.get("onboarding_answers"), dict) else {},
+        profile_text=rec.get("profile_text") or "",
+        model_phase=rec.get("model_phase") or "rocchio",
+        digest_filters=rec["digest_filters"] if isinstance(rec.get("digest_filters"), dict) else {},
+    )
+
+
 def list_profiles() -> list[Profile]:
+    if is_demo_mode():
+        return [_profile_from_record(r) for r in get_demo_store().list_profile_records()]
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -62,6 +78,9 @@ def reset_digest_state() -> None:
 
 
 def update_name(profile_id: int, name: str) -> None:
+    if is_demo_mode():
+        get_demo_store().update_name(profile_id, name)
+        return
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -77,6 +96,9 @@ def update_filters(profile_id: int, filters: dict, *, search_again: bool = False
     Salva i filtri del digest. Con `search_again` il profilo risulta da riaggiornare, cosi'
     la prossima apertura (o il pulsante di ricerca) cerca annunci nelle nuove zone.
     """
+    if is_demo_mode():
+        get_demo_store().update_filters(profile_id, filters, search_again=search_again)
+        return
     import json
     conn = get_connection()
     try:
@@ -94,6 +116,9 @@ def update_filters(profile_id: int, filters: dict, *, search_again: bool = False
 
 def mark_stale(profile_id: int) -> None:
     """Il profilo risulta da riaggiornare: la prossima preparazione cerca nuovi annunci."""
+    if is_demo_mode():
+        get_demo_store().mark_stale(profile_id)
+        return
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -105,6 +130,9 @@ def mark_stale(profile_id: int) -> None:
 
 def update_answers(profile_id: int, answers: dict, profile_text: str, embedding) -> None:
     """Aggiorna le risposte del profilo con la nuova sintesi e il nuovo embedding."""
+    if is_demo_mode():
+        get_demo_store().update_answers(profile_id, answers, profile_text, embedding)
+        return
     import json
     conn = get_connection()
     try:
@@ -121,6 +149,9 @@ def update_answers(profile_id: int, answers: dict, profile_text: str, embedding)
 
 def update_profile_text(profile_id: int, profile_text: str) -> None:
     """Aggiorna solo il testo narrativo della sintesi del profilo."""
+    if is_demo_mode():
+        get_demo_store().update_profile_text(profile_id, profile_text)
+        return
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -134,6 +165,9 @@ def update_profile_text(profile_id: int, profile_text: str) -> None:
 
 
 def get_profile(profile_id: int) -> Profile | None:
+    if is_demo_mode():
+        rec = get_demo_store().get_profile_record(profile_id)
+        return _profile_from_record(rec) if rec else None
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -189,6 +223,8 @@ def clear_active_profile() -> None:
 def create_profile(name: str, answers: dict, profile_text: str, embedding,
                    filters: dict | None = None) -> int:
     """Crea un nuovo profilo. Non tocca quelli esistenti. Restituisce il nuovo id."""
+    if is_demo_mode():
+        return get_demo_store().create_profile(name, answers, profile_text, embedding, filters=filters)
     import json
 
     conn = get_connection()
@@ -216,6 +252,9 @@ def delete_profile(profile_id: int) -> None:
     Elimina un profilo e tutti i suoi dati (voti, sessioni, modelli, appartenenze).
     Gli annunci restano nell'archivio condiviso: sono solo scollegati da questo profilo.
     """
+    if is_demo_mode():
+        get_demo_store().delete_profile(profile_id)
+        return
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -227,6 +266,9 @@ def delete_profile(profile_id: int) -> None:
 
 def touch_active(profile_id: int) -> None:
     """Registra che il profilo è stato selezionato adesso (il cron lo considera attivo)."""
+    if is_demo_mode():
+        get_demo_store().touch_active(profile_id)
+        return
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -243,6 +285,9 @@ def set_model_phase(profile_id: int, phase: str) -> None:
     """Sceglie il modello di ranking attivo ('rocchio' o 'lgbm'). Lo decide solo l'utente."""
     if phase not in MODEL_PHASES:
         raise ValueError(f"Modello sconosciuto: {phase!r}")
+    if is_demo_mode():
+        get_demo_store().set_model_phase(profile_id, phase)
+        return
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -257,6 +302,8 @@ def set_model_phase(profile_id: int, phase: str) -> None:
 
 def has_model_checkpoint(profile_id: int) -> bool:
     """True se per il profilo esiste almeno un modello LightGBM addestrato e salvato."""
+    if is_demo_mode():
+        return False
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -268,6 +315,9 @@ def has_model_checkpoint(profile_id: int) -> bool:
 
 def mark_refreshed(profile_id: int) -> None:
     """Registra uno scraping completato per il profilo (base del limite di frequenza)."""
+    if is_demo_mode():
+        get_demo_store().mark_refreshed(profile_id)
+        return
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -278,6 +328,8 @@ def mark_refreshed(profile_id: int) -> None:
 
 
 def get_last_refreshed(profile_id: int):
+    if is_demo_mode():
+        return get_demo_store().get_last_refreshed(profile_id)
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -290,6 +342,8 @@ def get_last_refreshed(profile_id: int):
 
 def active_profiles(days: int) -> list[tuple]:
     """(id, name, profile_text, onboarding_answers) dei profili selezionati negli ultimi `days` giorni, dal più recente."""
+    if is_demo_mode():
+        return get_demo_store().active_profiles(days)
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -308,6 +362,8 @@ def active_profiles(days: int) -> list[tuple]:
 
 def db_now() -> datetime:
     """Ora del database (naive). Usarla per confrontare timestamp salvati nel DB: il DB lavora in UTC."""
+    if is_demo_mode():
+        return get_demo_store().now()
     conn = get_connection()
     try:
         with conn.cursor() as cur:

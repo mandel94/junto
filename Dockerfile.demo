@@ -1,0 +1,65 @@
+# Dockerfile per Hugging Face Spaces (SDK Docker, porta 7860) - Modalità Demo Junto
+# Avvio locale di verifica:
+#   docker build -f Dockerfile.demo -t junto-demo .
+#   docker run --rm -p 7860:7860 junto-demo
+
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+# Utente non-root compatibile con i permessi di Hugging Face Spaces (uid 1000)
+RUN useradd -m -u 1000 user
+
+ENV HOME=/home/user \
+    PATH=/home/user/.local/bin:$PATH \
+    HF_HOME=/home/user/.cache/huggingface \
+    SENTENCE_TRANSFORMERS_HOME=/home/user/.cache/huggingface/sentence_transformers
+
+WORKDIR /home/user/app
+
+# 1. Installa torch CPU-only (evita i binari CUDA) e le dipendenze snelle della demo
+COPY requirements-demo.txt .
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch \
+    && pip install --no-cache-dir -r requirements-demo.txt
+
+# 2. Prepara la directory cache e app con proprietario uid 1000 prima del pre-download
+RUN mkdir -p /home/user/.cache/huggingface /home/user/app/logs \
+    && chown -R user:user /home/user
+
+USER user
+
+# 3. Pre-scarica intfloat/multilingual-e5-base durante la build cosi allo startup
+#    lo Space parte subito offline senza download a runtime
+RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('intfloat/multilingual-e5-base')"
+
+# 4. Copia solo i file necessari alla Modalità Demo
+COPY --chown=user:user app_config.py ollama_client.py ./
+COPY --chown=user:user config/ ./config/
+COPY --chown=user:user .streamlit/ ./.streamlit/
+COPY --chown=user:user demo/ ./demo/
+COPY --chown=user:user demo_data/snapshot.json ./demo_data/snapshot.json
+COPY --chown=user:user db/ ./db/
+COPY --chown=user:user ranking/ ./ranking/
+COPY --chown=user:user onboarding/ ./onboarding/
+COPY --chown=user:user enrichment/ ./enrichment/
+COPY --chown=user:user ingestion/ ./ingestion/
+COPY --chown=user:user ui/ ./ui/
+
+# 5. Configurazione runtime offline-first e Modalità Demo
+ENV JUNTO_DEMO_MODE=1 \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1 \
+    STREAMLIT_BROWSER_GATHER_USAGE_STATS=false \
+    STREAMLIT_SERVER_PORT=7860 \
+    STREAMLIT_SERVER_ADDRESS=0.0.0.0 \
+    STREAMLIT_SERVER_HEADLESS=true
+
+EXPOSE 7860
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7860/_stcore/health', timeout=5)" || exit 1
+
+CMD ["streamlit", "run", "ui/app.py", "--server.port=7860", "--server.address=0.0.0.0", "--server.headless=true"]

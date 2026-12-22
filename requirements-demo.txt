@@ -1,0 +1,22 @@
+# Dipendenze snelle per la Modalità Demo online (JUNTO_DEMO_MODE=1)
+# Esclude database (psycopg2, pgvector), scraping (python-jobspy), LLM locale (ollama),
+# LightGBM, documentazione e suite di test/Playwright.
+#
+# In Dockerfile.demo `torch` CPU-only viene installato per primo da
+# https://download.pytorch.org/whl/cpu cosi da evitare i pacchetti CUDA (~2 GB).
+
+# --- Streamlit UI & grafici ---
+streamlit>=1.37.0
+plotly>=5.22.0
+
+# --- Calcolo numerico / dati ---
+numpy>=1.26.3,<3
+pandas>=2.2.0
+
+# --- Embedding (intfloat/multilingual-e5-base) ---
+torch>=2.2.0
+sentence-transformers>=2.7.0
+
+# --- Configurazione ---
+pyyaml>=6.0.1
+python-dotenv>=1.0.0

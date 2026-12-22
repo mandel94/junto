@@ -15,10 +15,19 @@ if str(_ROOT) not in sys.path:
 
 from app_config import load_settings
 from db.connection import get_connection
+from demo.mode import is_demo_mode
+from demo.store import get_demo_store
 from ranking.trainer import maybe_retrain
 
 
 def _load_feedback_df(profile_id: int) -> pd.DataFrame:
+    if is_demo_mode():
+        rows = get_demo_store().load_feedback_rows(profile_id)
+        if not rows:
+            return pd.DataFrame()
+        df = pd.DataFrame(rows)
+        df["rated_date"] = pd.to_datetime(df["rated_date"])
+        return df
     conn = get_connection()
     with conn.cursor() as cur:
         cur.execute(
@@ -45,6 +54,8 @@ def _load_feedback_df(profile_id: int) -> pd.DataFrame:
 
 def _get_feedback_count(profile_id: int) -> int:
     """Returns total number of rated jobs."""
+    if is_demo_mode():
+        return get_demo_store().count_ratings(profile_id)
     conn = get_connection()
     with conn.cursor() as cur:
         cur.execute("SELECT COUNT(*) FROM feedback WHERE profile_id = %s AND rating IS NOT NULL", (profile_id,))
@@ -61,6 +72,13 @@ def _get_profile_id() -> int | None:
 
 
 def _load_session_df(profile_id: int) -> pd.DataFrame:
+    if is_demo_mode():
+        rows = get_demo_store().load_session_rows(profile_id)
+        if not rows:
+            return pd.DataFrame()
+        df = pd.DataFrame(rows)
+        df["session_date"] = pd.to_datetime(df["session_date"])
+        return df
     conn = get_connection()
     with conn.cursor() as cur:
         cur.execute(
@@ -99,7 +117,12 @@ def run() -> None:
         "Il nuovo modello viene salvato solo se è più preciso del precedente. "
         "Lo usi solo dopo averlo selezionato nella pagina Profilo."
     )
-    if feedback_count < min_feedback_to_train:
+    if is_demo_mode() and feedback_count >= min_feedback_to_train:
+        st.info(
+            "In questa modalità demo resta attivo il modello base in memoria. "
+            "Nella versione completa in produzione puoi addestrare e salvare il modello personalizzato."
+        )
+    elif feedback_count < min_feedback_to_train:
         st.button(
             f"🔒 Addestra il modello personalizzato ({feedback_count}/{min_feedback_to_train} valutazioni)",
             disabled=True,

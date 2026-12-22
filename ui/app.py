@@ -43,10 +43,14 @@ logger.info("Streamlit app started")
 from ui.splash import show_splash
 show_splash()
 
+from demo.mode import is_demo_mode
+
 # Il motore di preparazione parte subito, prima della scelta del profilo: prepara i
 # profili attivi in ordine di ultimo uso (vedi ingestion/prep_engine.py).
-from ingestion.prep_engine import start_on_boot
-start_on_boot()
+# In modalità demo il motore di preparazione e lo scraping sono disattivati.
+if not is_demo_mode():
+    from ingestion.prep_engine import start_on_boot
+    start_on_boot()
 
 
 # ─── accesso: profilo richiesto prima di qualsiasi pagina ─────────────────────
@@ -105,6 +109,9 @@ with st.sidebar:
     # Non è un titolo (st.title): la pagina ha già il suo h1, e la sidebar non deve averne un altro
     st.markdown('<div class="junto-brand">🔍 Junto</div>', unsafe_allow_html=True)
     st.caption("Agente per la ricerca di lavoro")
+    if is_demo_mode():
+        from demo.ui import render_demo_sidebar_box
+        render_demo_sidebar_box()
     st.divider()
     st.markdown(f"**Profilo:** {active_profile.name}")
     # on_click esegue clear_active_profile prima del body al rerun: uscita immediata al Profile Gate

@@ -4,8 +4,12 @@ Senza timeout una chiamata lenta o bloccata può tenere appesa la UI all'infinit
 """
 from pathlib import Path
 
-import ollama
 import yaml
+
+try:
+    import ollama
+except ImportError:  # pragma: no cover - ambienti minimali (es. container demo senza Ollama)
+    ollama = None
 
 _CFG_PATH = Path(__file__).parent / "config" / "settings.yaml"
 
@@ -15,7 +19,11 @@ def _ollama_cfg() -> dict:
         return yaml.safe_load(f).get("ollama", {})
 
 
-def get_ollama_client() -> ollama.Client:
+def get_ollama_client():
+    if ollama is None:
+        raise RuntimeError(
+            "ollama non disponibile: usa JUNTO_DEMO_MODE=1 oppure installa le dipendenze LLM."
+        )
     cfg = _ollama_cfg()
     return ollama.Client(
         host=cfg.get("base_url", "http://localhost:11434"),

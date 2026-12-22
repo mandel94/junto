@@ -293,3 +293,119 @@ def filter_clause(filters: dict | None) -> tuple[str, list]:
     if not clauses:
         return "", []
     return " AND " + " AND ".join(clauses), params
+
+
+def _coerce_date(value):
+    from datetime import date, datetime
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+
+
+def matches_filters(job: dict, filters: dict | None, *, today=None) -> bool:
+    """
+    Valuta in Python le stesse regole di `filter_clause()` su un dizionario `job`.
+    Un dato mancante sull'annuncio (luogo, stipendio, dimensione, livello) lascia passare
+    l'annuncio, coerentemente con la query SQL.
+    """
+    from datetime import date, timedelta
+
+    f = normalize(filters)
+    ref_today = today or date.today()
+
+    terms = geo_terms(f)
+    if terms:
+        loc_raw = (job.get("location") or "").strip()
+        if loc_raw:
+            loc_low = loc_raw.lower()
+            is_remote = job.get("is_remote") is True
+            remote_global = is_remote and any(
+                w in loc_low for w in ("remote", "worldwide", "anywhere")
+            )
+            if not (any(t in loc_low for t in terms) or remote_global):
+                return False
+
+    if f["work_modes"]:
+        is_remote = job.get("is_remote") is True
+        jt_low = (job.get("job_type") or "").lower()
+        mode_ok = False
+        for mode in f["work_modes"]:
+            if mode == "ibrido" and is_remote and "hybrid" in jt_low:
+                mode_ok = True
+            elif mode == "remoto" and is_remote and "hybrid" not in jt_low:
+                mode_ok = True
+            elif mode == "in sede" and not is_remote:
+                mode_ok = True
+        if not mode_ok:
+            return False
+
+    if f["company_sizes"]:
+        meta = job.get("metadata") if isinstance(job.get("metadata"), dict) else {}
+        raw_size = meta.get("company_size_max")
+        if raw_size is None:
+            if not f["include_unknown_size"]:
+                return False
+        else:
+            try:
+                size_val = int(raw_size)
+            except (TypeError, ValueError):
+                if not f["include_unknown_size"]:
+                    return False
+            else:
+                if not any(_SIZE_RANGES[s][0] <= size_val <= _SIZE_RANGES[s][1] for s in f["company_sizes"]):
+                    return False
+
+    if f["min_salary"]:
+        sal = job.get("salary_max") if job.get("salary_max") is not None else job.get("salary_min")
+        if sal is not None:
+            try:
+                sal_val = float(sal)
+            except (TypeError, ValueError):
+                sal_val = None
+            if sal_val is not None and sal_val >= 1000 and sal_val < f["min_salary"]:
+                return False
+
+    if f["seniority"]:
+        tags = job.get("heuristic_tags") if isinstance(job.get("heuristic_tags"), dict) else {}
+        level = tags.get("seniority_level") or "unspecified"
+        allowed = {"unspecified"} | {t for s in f["seniority"] for t in _SENIORITY_TAGS[s]}
+        if level not in allowed:
+            return False
+
+    if f["job_types"]:
+        jt = job.get("job_type")
+        if jt is not None:
+            jt_low = str(jt).lower()
+            if not any(t.lower() in jt_low for t in f["job_types"]):
+                return False
+
+    if f["max_age_days"]:
+        post_date = _coerce_date(job.get("date_posted")) or _coerce_date(job.get("scraped_at"))
+        if post_date is None or post_date < ref_today - timedelta(days=f["max_age_days"]):
+            return False
+
+    title_low = (job.get("title") or "").lower()
+    if f["excluded_title_keywords"]:
+        if any(k.lower() in title_low for k in f["excluded_title_keywords"]):
+            return False
+
+    if f["excluded_keywords"]:
+        company_low = (job.get("company") or "").lower()
+        if any(k.lower() in title_low or k.lower() in company_low for k in f["excluded_keywords"]):
+            return False
+
+    sector_terms = [t for s in f["excluded_sectors"] for t in _SECTOR_KEYWORDS.get(s, [])]
+    if sector_terms:
+        meta = job.get("metadata") if isinstance(job.get("metadata"), dict) else {}
+        industry_low = (meta.get("company_industry") or "").lower()
+        if any(t in industry_low for t in sector_terms):
+            return False
+
+    return True

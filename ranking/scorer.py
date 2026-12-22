@@ -10,6 +10,8 @@ import numpy as np
 import pandas as pd
 
 from app_config import load_settings
+from demo.mode import is_demo_mode
+from demo.store import get_demo_store
 from ranking.filters import filter_clause
 from ranking.freshness import freshness_clause
 from db.connection import get_connection, vec_to_list
@@ -31,12 +33,31 @@ FEATURE_COLS = [
 
 # ─── funzione pubblica ────────────────────────────────────────────────────────
 
+def score_to_match_pct(score: float, model_phase: str = "rocchio") -> int:
+    """
+    Converte uno score grezzo in percentuale assoluta di corrispondenza (0-100).
+
+    - Fase base (`rocchio`): cosine similarity in [0, 1] -> 0..100%.
+    - Fase personalizzata (`lgbm`): LGBMRegressor addestrato su target [-1.0, 1.0]
+      (voti 1..5 mappati linearmente in ranking/trainer.py) -> (score + 1) / 2 -> 0..100%.
+    """
+    value = float(score)
+    if (model_phase or "").lower() in ("lgbm", "lightgbm"):
+        normalized = (value + 1.0) / 2.0
+    else:
+        normalized = value
+    return int(round(max(0.0, min(1.0, normalized)) * 100))
+
+
 # @st.cache_data()
-def get_scores(profile_id: int) -> dict[int, float]:
+def get_scores_with_phase(profile_id: int) -> tuple[dict[int, float], str]:
     """
-    Restituisce {job_id: score} per tutti i job non ancora valutati.
-    Sceglie automaticamente Rocchio o LightGBM in base a model_phase.
+    Restituisce ({job_id: score}, fase_effettiva) per tutti i job non ancora valutati.
+    La fase effettiva ('lgbm' o 'rocchio') riflette il modello realmente usato,
+    anche in caso di fallback da LightGBM a Rocchio.
     """
+    if is_demo_mode():
+        return get_demo_store().get_scores_with_phase(profile_id)
     logger.info("Computing scores for profile_id=%d", profile_id)
     conn = get_connection()
     try:
@@ -48,7 +69,7 @@ def get_scores(profile_id: int) -> dict[int, float]:
             row = cur.fetchone()
             if not row:
                 logger.warning("Profile not found (id=%d)", profile_id)
-                return {}
+                return {}, "rocchio"
             profile_embedding = np.array(vec_to_list(row[0]), dtype=float)
             model_phase = row[1]
             profile_data = row[2] if isinstance(row[2], dict) else {}
@@ -59,7 +80,7 @@ def get_scores(profile_id: int) -> dict[int, float]:
         logger.info("Found %d unrated jobs to score", len(job_ids))
         if not job_ids:
             logger.debug("No unrated jobs available for scoring")
-            return {}
+            return {}, model_phase or "rocchio"
 
         if model_phase == "lgbm":
             logger.debug("Using LightGBM scoring")
@@ -69,7 +90,7 @@ def get_scores(profile_id: int) -> dict[int, float]:
                 try:
                     result = _score_lgbm(job_ids, profile_embedding, blob, profile_data)
                     logger.info("LightGBM scoring complete: %d scores computed", len(result))
-                    return result
+                    return result, "lgbm"
                 except Exception:
                     # Il digest deve comunque mostrarsi: si ripiega su Rocchio e l'errore resta nel log
                     logger.error("LightGBM scoring failed, falling back to Rocchio", exc_info=True)
@@ -80,7 +101,7 @@ def get_scores(profile_id: int) -> dict[int, float]:
         conn.close()
         result = _score_rocchio(job_ids, profile_embedding)
         logger.info("Rocchio scoring complete: %d scores computed", len(result))
-        return result
+        return result, "rocchio"
 
     except Exception as exc:
         logger.error("Error in get_scores", exc_info=True)
@@ -88,6 +109,15 @@ def get_scores(profile_id: int) -> dict[int, float]:
     finally:
         if not conn.closed:
             conn.close()
+
+
+def get_scores(profile_id: int) -> dict[int, float]:
+    """
+    Restituisce {job_id: score} per tutti i job non ancora valutati.
+    Sceglie automaticamente Rocchio o LightGBM in base a model_phase.
+    """
+    scores, _ = get_scores_with_phase(profile_id)
+    return scores
 
 
 # ─── selezione dei candidati ─────────────────────────────────────────────────

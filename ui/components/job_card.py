@@ -1,7 +1,7 @@
 """
 Componente riutilizzabile: card di un annuncio.
 
-Riga 1: titolo + badge "Top X%" (posizione tra gli annunci in attesa)
+Riga 1: titolo + badge "X% affine" (corrispondenza assoluta al profilo, 0-100%)
 Riga 2: azienda · località · modalità
 Riga 3: chip con le skill del profilo presenti nell'annuncio
 Poi: punti chiave, link all'annuncio, voto.
@@ -11,12 +11,11 @@ Testi: ripuliti con ui.text.clean_text, poi escapati prima di andare nell'HTML.
 """
 from datetime import date as date_type
 import html
-import re
 
 import streamlit as st
 
 from app_config import load_settings
-from ui.text import clean_text
+from ui.text import clean_text, format_description_html
 
 RATING_LEGEND = (
     "1 = non mi interessa · 2 = poco · 3 = nella media · "
@@ -24,11 +23,11 @@ RATING_LEGEND = (
 )
 
 
-def top_badge_class(top_share_pct: float) -> str:
-    """Classe CSS del badge in base alla posizione: più piccolo = migliore match."""
-    if top_share_pct <= 10:
+def match_badge_class(match_pct: float) -> str:
+    """Classe CSS del badge in base alla corrispondenza assoluta (0-100%): più alto = migliore match."""
+    if match_pct >= 75:
         return "junto-badge--top"
-    if top_share_pct <= 30:
+    if match_pct >= 50:
         return "junto-badge--mid"
     return "junto-badge--muted"
 
@@ -78,21 +77,12 @@ def _work_mode_label(job: dict) -> str:
     return "in sede"
 
 
-_BOLD_RE = re.compile(r"\*\*(.+?)\*\*")
-_ITALIC_RE = re.compile(r"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)")
-_ESC_MD_RE = re.compile(r"\\([\\*_\-\.&])")
-
-
 def _show_description_text(text: str) -> None:
-    """Testo dell'annuncio sanitizzato: converte grassetto/corsivo markdown ed evita HTML raw."""
-    cleaned = _ESC_MD_RE.sub(r"\1", text)
-    escaped = html.escape(cleaned)
-    formatted = _BOLD_RE.sub(r"<strong>\1</strong>", escaped)
-    formatted = _ITALIC_RE.sub(r"<em>\1</em>", formatted)
-    st.markdown(
-        f'<div style="white-space: pre-wrap; line-height: 1.5">{formatted}</div>',
-        unsafe_allow_html=True,
-    )
+    """Renderizza la descrizione dell'annuncio in formato HTML standardizzato e sicuro."""
+    rendered = format_description_html(text, already_clean=True)
+    if not rendered:
+        rendered = '<div class="junto-job-desc"><p>Nessuna descrizione disponibile.</p></div>'
+    st.markdown(rendered, unsafe_allow_html=True)
 
 
 # ─── card ─────────────────────────────────────────────────────────────────────
@@ -102,7 +92,7 @@ def render_job_card(job: dict, show_rating: bool = True) -> None:
     Renderizza la card di un annuncio.
 
     job : colonne della tabella `jobs` + opzionali `rating`, `was_bookmarked`,
-          `top_share` (percentuale: 8 = "top 8%")
+          `match_pct` (percentuale intera 0-100 di corrispondenza al profilo)
     show_rating : mostra voto e azioni
     """
     job_id = job["id"]
@@ -119,19 +109,19 @@ def render_job_card(job: dict, show_rating: bool = True) -> None:
     date_posted = job.get("date_posted")
     source = job.get("source") or ""
 
-    top_share = job.get("top_share")
+    match_pct = job.get("match_pct")
     profile_skills = st.session_state.get("profile_skills", []) or []
     matched_skills = _extract_skills(job, profile_skills, k=3)
 
     with st.container(border=True):
-        col_title, col_score = st.columns([5, 1], vertical_alignment="center")
+        col_title, col_score = st.columns([4.2, 1.3], vertical_alignment="center")
         with col_title:
             st.markdown(f'<div class="junto-card-title">{title}</div>', unsafe_allow_html=True)
         with col_score:
-            if top_share is not None:
+            if match_pct is not None:
                 st.markdown(
-                    f'<span class="junto-badge {top_badge_class(top_share)}">Top {max(top_share, 1):.0f}%</span>'
-                    '<div class="junto-badge-caption">tra gli annunci in attesa</div>',
+                    f'<div><span class="junto-badge {match_badge_class(match_pct)}">{match_pct:.0f}% affine</span>'
+                    '<div class="junto-badge-caption">al tuo profilo</div></div>',
                     unsafe_allow_html=True,
                 )
             else:

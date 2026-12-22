@@ -8,7 +8,6 @@ Flusso:
 4. Dopo ogni rating → scrive in feedback + aggiorna Rocchio (annullabile)
 5. Se il digest è vuoto o finito, lo dice e propone "Cerca nuovi annunci"
 """
-import bisect
 import sys
 import logging
 import time
@@ -25,9 +24,11 @@ if str(_ROOT) not in sys.path:
 from app_config import load_settings
 from db.connection import get_connection, vec_to_list
 from db.logging_config import initialize_logging
+from demo.mode import is_demo_mode
+from demo.store import get_demo_store
 from ranking.rocchio import maybe_refresh_profile_text_in_background, update_profile_embedding
 from ranking.selector import build_digest
-from ranking.scorer import get_scores
+from ranking.scorer import get_scores_with_phase, score_to_match_pct
 from ui.components.job_card import render_job_card
 from ui.text import model_label
 from ui.widgets import render_empty_state
@@ -57,6 +58,8 @@ def _get_profile():
 def _load_jobs(job_ids: list[int]) -> list[dict]:
     if not job_ids:
         return []
+    if is_demo_mode():
+        return get_demo_store().load_jobs(job_ids)
     conn = get_connection()
     with conn.cursor() as cur:
         cur.execute(
@@ -77,22 +80,21 @@ def _load_jobs(job_ids: list[int]) -> list[dict]:
     return sorted(rows, key=lambda r: order.get(r["id"], 999))
 
 
-def _enrich_with_score(jobs: list[dict], scores: dict[int, float]) -> list[dict]:
+def _enrich_with_score(
+    jobs: list[dict],
+    scores: dict[int, float],
+    model_phase: str = "rocchio",
+) -> list[dict]:
     """
-    Aggiunge `top_share` a ogni job: la percentuale di annunci in attesa che
-    hanno un punteggio migliore (es. 8 = "nel top 8%").
-    Il punteggio grezzo (coseno o LightGBM) non è confrontabile tra utenti né
-    tra fasi del modello, mentre la posizione nel pool sì.
+    Aggiunge `match_pct` (0-100) a ogni annuncio: corrispondenza assoluta al profilo,
+    calcolata direttamente dallo score del modello senza dipendere dalla dimensione del pool.
     """
-    values = sorted(scores.values())
-    n = len(values)
     for j in jobs:
         s = scores.get(j["id"])
-        if s is None or n == 0:
-            j["top_share"] = None
+        if s is None:
+            j["match_pct"] = None
         else:
-            higher = n - bisect.bisect_right(values, s)
-            j["top_share"] = (higher + 1) / n * 100
+            j["match_pct"] = score_to_match_pct(s, model_phase=model_phase)
     return jobs
 
 
@@ -106,6 +108,8 @@ def _load_profile_skills(onboarding_answers: dict) -> list[str]:
 
 def _snapshot_feedback(job_id: int, profile_id: int) -> dict | None:
     """Stato attuale della riga feedback, da ripristinare se l'utente annulla il voto."""
+    if is_demo_mode():
+        return get_demo_store().snapshot_feedback(job_id, profile_id)
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -132,6 +136,9 @@ def _snapshot_feedback(job_id: int, profile_id: int) -> dict | None:
 
 
 def _restore_feedback(job_id: int, profile_id: int, snap: dict | None, session_id: int, was_new_rating: bool) -> None:
+    if is_demo_mode():
+        get_demo_store().restore_feedback(job_id, profile_id, snap, session_id, was_new_rating)
+        return
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -174,6 +181,18 @@ def _save_rating(job_id: int, rating: int, session_id: int, profile_id: int,
     if dislike_reason:
         dislike_emb = embed_single(dislike_reason).tolist()
 
+    if is_demo_mode():
+        return get_demo_store().save_rating(
+            job_id,
+            rating,
+            session_id,
+            profile_id,
+            like_reason=like_reason,
+            dislike_reason=dislike_reason,
+            like_emb=like_emb,
+            dislike_emb=dislike_emb,
+        )
+
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -213,6 +232,9 @@ def _save_rating(job_id: int, rating: int, session_id: int, profile_id: int,
 
 def _save_bookmark(job_id: int, session_id: int, profile_id: int) -> None:
     logger.debug("Bookmarking job: job_id=%d", job_id)
+    if is_demo_mode():
+        get_demo_store().save_bookmark(job_id, session_id, profile_id)
+        return
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -235,6 +257,9 @@ def _save_bookmark(job_id: int, session_id: int, profile_id: int) -> None:
 def _save_skip(job_id: int, profile_id: int) -> None:
     """'Rimanda': il job non compare per `skip_cooldown_days` giorni (vedi ranking/scorer.py)."""
     logger.debug("Postponing job: job_id=%d", job_id)
+    if is_demo_mode():
+        get_demo_store().save_skip(job_id, profile_id)
+        return
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -255,6 +280,8 @@ def _save_skip(job_id: int, profile_id: int) -> None:
 
 
 def _get_or_create_session(profile_id: int, model_phase: str, n_jobs: int) -> int:
+    if is_demo_mode():
+        return get_demo_store().get_or_create_session(profile_id, model_phase, n_jobs)
     conn = get_connection()
     with conn.cursor() as cur:
         cur.execute(
@@ -284,6 +311,8 @@ def _get_or_create_session(profile_id: int, model_phase: str, n_jobs: int) -> in
 
 
 def _count_today_ratings(profile_id: int) -> dict:
+    if is_demo_mode():
+        return get_demo_store().count_today_ratings(profile_id)
     conn = get_connection()
     with conn.cursor() as cur:
         cur.execute(
@@ -302,6 +331,8 @@ def _count_today_ratings(profile_id: int) -> dict:
 # ─── refresh per profilo (in background) ─────────────────────────────────────
 
 def _has_candidates(profile_id: int) -> bool:
+    if is_demo_mode():
+        return len(get_demo_store().candidate_job_ids(profile_id)) > 0
     from ranking.scorer import candidate_job_ids
     conn = get_connection()
     try:
@@ -333,19 +364,25 @@ def _fmt_duration(seconds: float) -> str:
 
 
 def _progress_text(state: dict) -> tuple[float, str]:
-    """(frazione 0..1, testo) della barra di ricerca: fase, tempo trascorso e stima."""
+    """(frazione 0..1, testo) della barra di ricerca: fase e tempo trascorso (stima solo nei log)."""
     label = PHASE_LABELS.get(state.get("phase"), "Cerco nuovi annunci")
     elapsed, remaining = estimate(state, time.time())
+    fraction = min(max(float(state.get("progress") or 0), 0.0), 1.0)
+    logger.debug(
+        "Refresh progress: phase=%s progress=%.2f elapsed=%.1fs remaining_est=%s",
+        state.get("phase"),
+        fraction,
+        elapsed,
+        f"{remaining:.1f}s" if remaining is not None else "n/a",
+    )
     parts = [label, f"{_fmt_duration(elapsed)} trascorsi"]
-    parts.append(f"circa {_fmt_duration(max(remaining, 5))} rimanenti" if remaining is not None
-                 else "sto calcolando il tempo rimanente")
-    return min(max(float(state.get("progress") or 0), 0.0), 1.0), " · ".join(parts)
+    return fraction, " · ".join(parts)
 
 
 @st.fragment(run_every=3)
 def _refresh_watch(profile_id: int) -> None:
     """
-    Mostra l'avanzamento della ricerca (una sola barra con tempo trascorso e stima) e
+    Mostra l'avanzamento della ricerca (una sola barra con fase e tempo trascorso) e
     aggiorna il digest in streaming: se il digest è vuoto o finito e arrivano annunci, lo ricostruisce.
     """
     state = refresh_state(profile_id)
@@ -387,14 +424,49 @@ def _prepare_active_profile(profile_id: int) -> None:
     Aprire un profilo lo porta in testa alla coda di preparazione. Una volta per selezione:
     il motore decide da solo se serve cercare nuovi annunci (limite di frequenza).
     """
+    if is_demo_mode():
+        return
     if st.session_state.get("prep_requested") == profile_id:
         return
     st.session_state["prep_requested"] = profile_id
     request_preparation([profile_id], priority=profile_id)
 
 
+def _handle_demo_refresh(profile_id: int, cfg: dict) -> None:
+    """Simula brevemente una ricerca e campiona nuovi annunci dal catalogo demo."""
+    steps = [
+        (0.25, "Analizzo il tuo profilo aggiornato"),
+        (0.55, "Cerco nuovi annunci nel catalogo dimostrativo"),
+        (0.85, "Ordino le proposte per affinità"),
+    ]
+    started = time.time()
+    bar = st.progress(0.05, text="Avvio ricerca nel catalogo demo · 0 s trascorsi")
+    for frac, label in steps:
+        time.sleep(0.55)
+        elapsed = time.time() - started
+        bar.progress(frac, text=f"{label} · {elapsed:.1f} s trascorsi")
+
+    res = get_demo_store().sample_new_jobs(profile_id, batch_size=20, cfg=cfg)
+    bar.progress(1.0, text="Ricerca completata")
+    bar.empty()
+
+    if res["added"] > 0:
+        st.session_state.pop("demo_refresh_exhausted", None)
+        _reset_digest_state()
+        st.session_state["flash"] = (
+            f"Trovati {res['added']} nuovi annunci dal catalogo demo."
+        )
+        st.rerun()
+    else:
+        st.session_state["demo_refresh_exhausted"] = True
+        st.rerun()
+
+
 def _handle_refresh_button(profile_id: int, cfg: dict) -> None:
-    """Pulsante manuale: rispetta il limite di frequenza per profilo."""
+    """Pulsante manuale: in demo campiona dallo snapshot, in produzione rispetta il limite di frequenza."""
+    if is_demo_mode():
+        _handle_demo_refresh(profile_id, cfg)
+        return
     if is_running(profile_id):
         st.info("Una ricerca è già in corso per questo profilo.")
         return
@@ -415,6 +487,8 @@ def _ensure_keypoints_in_background(job: dict) -> dict:
     Se l'annuncio non ha ancora i punti chiave, avvia il calcolo in background.
     Non blocca: la card mostra la descrizione grezza finché non arrivano.
     """
+    if is_demo_mode():
+        return job
     if not job.get("enriched_at"):
         enrich_in_background([job["id"]])
     return job
@@ -432,6 +506,20 @@ def _wait_for_keypoints(job_id: int) -> None:
 
 # ─── azioni: annulla / rimanda / salva ───────────────────────────────────────
 
+def _refresh_demo_scores_live(profile_id: int, from_index: int) -> None:
+    """Ricalcola affinità e ordine degli annunci rimanenti nel digest subito dopo un voto in demo."""
+    if not is_demo_mode():
+        return
+    scores, score_phase = get_scores_with_phase(profile_id)
+    st.session_state["digest_scores"] = scores
+    st.session_state["digest_score_phase"] = score_phase
+    ids = list(st.session_state.get("digest_ids") or [])
+    if 0 <= from_index < len(ids):
+        head = ids[:from_index]
+        tail = sorted(ids[from_index:], key=lambda jid: scores.get(jid, -1.0), reverse=True)
+        st.session_state.digest_ids = head + tail
+
+
 def _handle_pending_actions(profile_id: int, session_id: int) -> None:
     """Esegue le azioni richieste dai pulsanti (voto, rimanda, salva, annulla)."""
     if st.session_state.pop("pending_undo", False):
@@ -440,6 +528,7 @@ def _handle_pending_actions(profile_id: int, session_id: int) -> None:
             _restore_feedback(last["job_id"], profile_id, last["snap"], last["session_id"], last["is_new_rating"])
             if last["kind"] == "rating":
                 update_profile_embedding(profile_id)
+                _refresh_demo_scores_live(profile_id, last["index_before"])
             st.session_state.digest_index = last["index_before"]
             st.session_state["flash"] = "Voto annullato: l'annuncio precedente torna da valutare."
             st.rerun()
@@ -459,6 +548,7 @@ def _handle_pending_actions(profile_id: int, session_id: int) -> None:
             "index_before": st.session_state.digest_index,
         }
         st.session_state.digest_index += 1
+        _refresh_demo_scores_live(profile_id, st.session_state.digest_index)
         _advance_buffer()
         st.rerun()
 
@@ -490,23 +580,35 @@ def _advance_buffer() -> None:
 # ─── pagina ───────────────────────────────────────────────────────────────────
 
 def _render_refresh_header(profile_id, profile_text, onboarding_answers, cfg) -> None:
-    state = refresh_state(profile_id)
+    demo = is_demo_mode()
+    state = None if demo else refresh_state(profile_id)
     is_active = bool(state and (state.get("running") or state.get("queued")) and engine_alive())
     col_title, col_btn = st.columns([4, 2], vertical_alignment="center")
     with col_title:
         st.title("📋 Digest di oggi")
     min_hours = int(float(cfg.get("scraping", {}).get("min_refresh_interval_hours", 1)))
+    help_text = (
+        "Campiona un nuovo lotto di annunci affini dal catalogo dimostrativo."
+        if demo
+        else f"Cerca nuovi annunci per questo profilo (al massimo una volta ogni {min_hours} h)."
+    )
     with col_btn:
         clicked = st.button(
             "🔄 Ricerca in corso..." if is_active else "🔄 Cerca nuovi annunci",
             width="stretch",
             key="refresh_btn",
             disabled=is_active,
-            help=f"Cerca nuovi annunci per questo profilo (al massimo una volta ogni {min_hours} h).",
+            help=help_text,
         )
     # Fuori dalla colonna: il pannello di avanzamento deve avere tutta la larghezza
     if clicked:
         _handle_refresh_button(profile_id, cfg)
+    if demo and st.session_state.get("demo_refresh_exhausted"):
+        st.info(
+            "Hai già esplorato tutti gli annunci disponibili nel set dimostrativo per i filtri attivi. "
+            "Prova ad allargare i filtri dalla pagina Impostazioni oppure clicca «↺ Ripristina demo» "
+            "nella barra laterale per ricominciare da capo."
+        )
     if state is not None:
         _refresh_watch(profile_id)
 
@@ -517,7 +619,7 @@ def _render_empty_state(message: str, profile_id: int, cfg: dict) -> None:
         message,
         "Gli annunci che hai già valutato, salvato o rimandato di recente non ricompaiono.",
     )
-    state = refresh_state(profile_id)
+    state = None if is_demo_mode() else refresh_state(profile_id)
     is_active = bool(state and (state.get("running") or state.get("queued")) and engine_alive())
     col_l, col_btn, col_r = st.columns([2, 2, 2])
     with col_btn:
@@ -552,10 +654,10 @@ def run() -> None:
         with st.spinner("Preparo il digest di oggi. La prima volta può richiedere un minuto."):
             dcfg = cfg.get("digest", {})
             try:
-                scores = get_scores(profile_id)
+                scores, score_phase = get_scores_with_phase(profile_id)
             except Exception:
                 logger.warning("Score computation failed; punteggio nascosto", exc_info=True)
-                scores = {}
+                scores, score_phase = {}, model_phase
             digest_ids = build_digest(
                 profile_id,
                 n=int(dcfg.get("n_jobs_per_session", 10)),
@@ -563,14 +665,16 @@ def run() -> None:
                 exploration_offset=int(dcfg.get("exploration_pool_offset", 50)),
                 min_similarity=float(dcfg.get("explore_min_similarity", 0.35)),
                 scores=scores,
+                score_phase=score_phase,
             )
             st.session_state["digest_scores"] = scores
+            st.session_state["digest_score_phase"] = score_phase
         st.session_state.digest_ids = digest_ids
         st.session_state.digest_index = 0
         st.session_state.digest_session_id = _get_or_create_session(
             profile_id, model_phase, len(digest_ids)
         )
-        if "prefetch_buffer" not in st.session_state and digest_ids:
+        if not is_demo_mode() and "prefetch_buffer" not in st.session_state and digest_ids:
             pcfg = cfg.get("prefetch", {})
             buffer = PrefetchBuffer(
                 job_ids=digest_ids,
@@ -618,7 +722,7 @@ def run() -> None:
         )
         col_a, col_b, col_c = st.columns([1, 2, 2])
         with col_b:
-            state = refresh_state(profile_id)
+            state = None if is_demo_mode() else refresh_state(profile_id)
             is_active = bool(state and (state.get("running") or state.get("queued")) and engine_alive())
             if st.button(
                 "🔄 Ricerca in corso..." if is_active else "🔄 Cerca altri annunci",
@@ -640,10 +744,11 @@ def run() -> None:
         return
 
     # ── contatore unico (solo nel main, non più duplicato in sidebar) ────────
-    st.progress(idx / total, text=f"Annuncio {idx + 1} di {total} di questo digest")
-    st.caption(
-        "«Top 5%» vuol dire che l'annuncio è tra il 5% di quelli in attesa che ti corrispondono di più."
-    )
+    with st.container(key="digest_progress_box"):
+        st.progress(idx / total, text=f"Annuncio {idx + 1} di {total} di questo digest")
+        st.caption(
+            "La percentuale indica quanto l'annuncio è affine al tuo profilo (da 0% a 100%)."
+        )
 
     if "last_action" in st.session_state:
         last = st.session_state["last_action"]
@@ -664,9 +769,10 @@ def run() -> None:
         return
 
     scores = st.session_state.get("digest_scores", {}) or {}
-    _enrich_with_score(jobs, scores)
+    score_phase = st.session_state.get("digest_score_phase") or model_phase
+    _enrich_with_score(jobs, scores, model_phase=score_phase)
 
     jobs[0] = _ensure_keypoints_in_background(jobs[0])
     render_job_card(jobs[0], show_rating=True)
-    if not jobs[0].get("enriched_at") and is_pending(jobs[0]["id"]):
+    if not is_demo_mode() and not jobs[0].get("enriched_at") and is_pending(jobs[0]["id"]):
         _wait_for_keypoints(jobs[0]["id"])

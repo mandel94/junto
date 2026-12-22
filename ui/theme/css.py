@@ -39,6 +39,9 @@ def _glass_variables(theme_name: str | None, theme: dict) -> str:
             "glass-radius": "16px",
             "text-primary": "#111827",
             "text-secondary": "#374151",
+            "progress-track": "#CBD5E1",
+            "progress-track-border": "#64748B",
+            "progress-fill": "linear-gradient(90deg, #2563EB 0%, #1D4ED8 100%)",
             "mesh-bg": (
                 "radial-gradient(circle at 12% 18%, rgba(219, 234, 254, 0.85) 0%, transparent 45%), "
                 "radial-gradient(circle at 86% 14%, rgba(237, 233, 254, 0.75) 0%, transparent 42%), "
@@ -47,6 +50,7 @@ def _glass_variables(theme_name: str | None, theme: dict) -> str:
             ),
         }
     else:
+        is_dark = theme.get("base") == "dark"
         extra = {
             "glass-bg": theme["colors"]["surface"],
             "glass-bg-strong": theme["colors"]["surface"],
@@ -59,6 +63,9 @@ def _glass_variables(theme_name: str | None, theme: dict) -> str:
             "glass-radius": SHARED["radius_lg"],
             "text-primary": theme["colors"]["text"],
             "text-secondary": theme["colors"]["text_muted"],
+            "progress-track": "rgba(255, 255, 255, 0.16)" if is_dark else "rgba(11, 27, 58, 0.14)",
+            "progress-track-border": theme["colors"]["text_muted"],
+            "progress-fill": theme["colors"]["primary"],
             "mesh-bg": theme["colors"]["background"],
         }
     return "\n".join(f"  --{k}: {v};" for k, v in extra.items())
@@ -117,6 +124,50 @@ h1, h2, h3, .junto-card-title {{
 :focus-visible {{
   outline: 2px solid var(--focus) !important;
   outline-offset: 2px;
+}}
+
+/* ── progress bar e box contatore digest ─────────────── */
+.st-key-digest_progress_box {{
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--glass-border-outer);
+  border-radius: var(--glass-radius);
+  box-shadow: inset 0 1px 0 0 var(--glass-border-light), var(--glass-shadow);
+  padding: var(--space-3) var(--space-4);
+  margin: 0 0 var(--space-3) 0;
+  gap: var(--space-2) !important;
+}}
+.st-key-digest_progress_box [data-testid="stCaptionContainer"],
+.st-key-digest_progress_box [data-testid="stCaptionContainer"] * {{
+  color: var(--text-secondary) !important;
+  opacity: 1 !important;
+}}
+.st-key-digest_progress_box [data-testid="stCaptionContainer"] p {{
+  font-size: 0.9rem !important;
+  font-weight: 500 !important;
+  line-height: 1.45 !important;
+  margin: 0 !important;
+}}
+[data-testid="stProgress"] [data-testid="stWidgetLabel"] p,
+[data-testid="stProgress"] [data-testid="stMarkdownContainer"] p {{
+  color: var(--text-primary) !important;
+  font-weight: 600 !important;
+  opacity: 1 !important;
+}}
+[data-testid="stProgress"] [data-testid="stProgressBarTrack"] {{
+  background: var(--progress-track) !important;
+  border: 1px solid var(--progress-track-border) !important;
+  border-radius: var(--radius-pill) !important;
+  height: 10px !important;
+  overflow: hidden !important;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08);
+}}
+[data-testid="stProgress"] [data-testid="stProgressBarTrack"] > div {{
+  background: var(--progress-fill) !important;
+  border-radius: var(--radius-pill) !important;
+  height: 100% !important;
+  transition: transform var(--motion-base) ease;
 }}
 
 /* ── animazioni e card ───────────────────────────────── */
@@ -229,6 +280,44 @@ h1, h2, h3, .junto-card-title {{
 .junto-keypoints li {{
   margin-bottom: var(--space-1);
 }}
+.junto-job-desc {{
+  color: var(--text);
+  font-size: 0.94rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}}
+.junto-job-desc p {{
+  margin: 0 0 0.75rem 0;
+  line-height: 1.6;
+}}
+.junto-job-desc p:last-child,
+.junto-job-desc ul:last-child,
+.junto-job-desc ol:last-child {{
+  margin-bottom: 0;
+}}
+.junto-job-desc h4.junto-desc-heading {{
+  color: var(--text);
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.35;
+  margin: 1rem 0 0.45rem 0;
+}}
+.junto-job-desc h4.junto-desc-heading:first-child {{
+  margin-top: 0;
+}}
+.junto-job-desc ul,
+.junto-job-desc ol {{
+  margin: 0.35rem 0 0.85rem 0;
+  padding-left: 1.35rem;
+}}
+.junto-job-desc li {{
+  margin-bottom: 0.35rem;
+  line-height: 1.55;
+}}
+.junto-job-desc a {{
+  color: var(--action);
+  text-decoration: underline;
+}}
 
 /* ── badge e chip ─────────────────────────────────────── */
 .junto-badge, .junto-chip {{
@@ -289,10 +378,10 @@ h1, h2, h3, .junto-card-title {{
   border: 2px dashed var(--border); font-size: 2rem;
 }}
 .junto-gate-name {{
-  text-align: center; font-weight: 700; font-size: 1.05rem; color: var(--text);
+  text-align: center; font-weight: 700; font-size: 1.05rem; line-height: 1.25; color: var(--text);
   margin-bottom: var(--space-1);
-  /* due righe di altezza minima: le card con nome su una riga restano allineate a quelle con nome su due */
-  min-height: 2.6em; display: flex; align-items: center; justify-content: center;
+  /* altezza minima uniforme anche per nomi su 2-3 righe */
+  min-height: 3.6em; display: flex; align-items: center; justify-content: center;
 }}
 [data-testid="stVerticalBlockBorderWrapper"] > div > [data-testid="stVerticalBlock"] {{
   justify-content: space-between;
@@ -302,6 +391,73 @@ h1, h2, h3, .junto-card-title {{
   font-weight: 700 !important;
   color: var(--text) !important;
   line-height: 1.15 !important;
+}}
+
+/* ── modalità demo (callout frosted glass WCAG AA) ──── */
+.junto-demo-callout {{
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--glass-border-outer);
+  border-left: 4px solid var(--action);
+  border-radius: var(--glass-radius);
+  box-shadow: inset 0 1px 0 0 var(--glass-border-light), var(--glass-shadow);
+  padding: var(--space-3) var(--space-4);
+  margin: var(--space-2) 0 var(--space-3) 0;
+  color: var(--text);
+}}
+.junto-demo-callout--warn {{
+  border-left-color: var(--primary);
+}}
+.junto-demo-callout-head {{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}}
+.junto-demo-callout-title {{
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.98rem;
+  color: var(--text);
+}}
+.junto-demo-callout p {{
+  margin: var(--space-1) 0 0 0;
+  font-size: 0.94rem;
+  line-height: 1.55;
+  color: var(--text);
+}}
+.junto-demo-pill {{
+  display: inline-block;
+  background: var(--action-soft);
+  color: var(--action);
+  border-radius: var(--radius-pill);
+  padding: 2px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}}
+.junto-demo-pill--warn {{
+  background: var(--primary);
+  color: var(--primary-text);
+}}
+.junto-demo-sidebar {{
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border-outer);
+  border-left: 3px solid var(--action);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  margin: var(--space-2) 0;
+  color: var(--text);
+}}
+.junto-demo-sidebar p {{
+  margin: var(--space-1) 0 0 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--text-muted);
 }}
 
 /* ── bottoni nativi di Streamlit (solo forma, i colori vengono da config.toml) ── */

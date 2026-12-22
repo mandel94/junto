@@ -13,6 +13,8 @@ if str(_ROOT) not in sys.path:
 
 from db.connection import get_connection
 from db.profiles import get_active_profile
+from demo.mode import is_demo_mode
+from demo.store import get_demo_store
 from ui.components.job_card import render_job_card
 from ui.widgets import render_empty_state
 
@@ -22,6 +24,8 @@ PAGE_SIZE = 20
 
 def _load_history(profile_id: int, rating_filter: list[int] | None, source_filter: str, limit: int) -> list[dict]:
     """Carica al massimo `limit` valutazioni (più recenti prima), con i filtri applicati."""
+    if is_demo_mode():
+        return get_demo_store().load_history(profile_id, rating_filter, source_filter, limit)
     conn = get_connection()
     with conn.cursor() as cur:
         conditions = ["f.profile_id = %s", "f.rating IS NOT NULL"]
@@ -59,6 +63,8 @@ def _load_history(profile_id: int, rating_filter: list[int] | None, source_filte
 
 
 def _count_history(profile_id: int, rating_filter: list[int] | None, source_filter: str) -> int:
+    if is_demo_mode():
+        return get_demo_store().count_history(profile_id, rating_filter, source_filter)
     conn = get_connection()
     with conn.cursor() as cur:
         conditions = ["f.profile_id = %s", "f.rating IS NOT NULL"]

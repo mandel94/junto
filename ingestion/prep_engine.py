@@ -27,6 +27,7 @@ import time
 
 from app_config import load_settings
 from db.profiles import active_profiles, get_profile
+from demo.mode import is_demo_mode
 from ingestion import refresh
 from ingestion.refresh import DONE, PREEMPTED, STALE_AFTER, run_refresh, should_refresh
 
@@ -73,6 +74,8 @@ def request(profile_ids: list[int], priority: int | None = None) -> None:
     se il motore sta lavorando su un altro, quest'ultimo viene interrotto al prossimo passo.
     Avvia il motore se non è già attivo.
     """
+    if is_demo_mode():
+        return
     q = _read_queue()
     if not engine_alive():
         q["current"] = None      # un motore morto non sta lavorando su nessun profilo
@@ -96,6 +99,8 @@ def request(profile_ids: list[int], priority: int | None = None) -> None:
 
 def start_on_boot() -> None:
     """All'avvio del server: accoda i profili attivi, dal più usato di recente. Una volta per processo."""
+    if is_demo_mode():
+        return
     global _BOOTED
     if _BOOTED:
         return
@@ -143,6 +148,8 @@ def engine_alive() -> bool:
     e il processo indicato nel lock esiste ancora. Un motore morto di colpo (crash
     nativo) non blocca quindi le richieste successive.
     """
+    if is_demo_mode():
+        return False
     path = _lock_path()
     if not path.exists():
         return False

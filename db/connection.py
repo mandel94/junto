@@ -1,13 +1,22 @@
 import os
-import psycopg2
-from pgvector.psycopg2 import register_vector
 from dotenv import load_dotenv
+
+try:
+    import psycopg2
+    from pgvector.psycopg2 import register_vector
+except ImportError:  # pragma: no cover - ambienti minimali (es. container demo senza PostgreSQL)
+    psycopg2 = None
+    register_vector = None
 
 load_dotenv()
 
 
-def get_connection() -> psycopg2.extensions.connection:
+def get_connection():
     """Return a new psycopg2 connection with pgvector registered."""
+    if psycopg2 is None or register_vector is None:
+        raise RuntimeError(
+            "psycopg2/pgvector non disponibili: usa JUNTO_DEMO_MODE=1 oppure installa le dipendenze DB."
+        )
     conn = psycopg2.connect(
         host=os.getenv("DB_HOST", "localhost"),
         port=int(os.getenv("DB_PORT", "5432")),

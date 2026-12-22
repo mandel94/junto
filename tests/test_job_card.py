@@ -1,21 +1,21 @@
-"""Mapping della posizione "Top X%" verso la classe del badge e rendering testo."""
+"""Mapping della percentuale assoluta di affinità verso la classe del badge e rendering testo."""
 import pytest
 
 from ui.components import job_card
-from ui.components.job_card import _show_description_text, top_badge_class
+from ui.components.job_card import _show_description_text, match_badge_class
 from ui.text import clean_text
 
 
-@pytest.mark.parametrize("share, expected", [
-    (1, "junto-badge--top"),
-    (10, "junto-badge--top"),
-    (10.5, "junto-badge--mid"),
-    (30, "junto-badge--mid"),
-    (31, "junto-badge--muted"),
-    (100, "junto-badge--muted"),
+@pytest.mark.parametrize("pct, expected", [
+    (100, "junto-badge--top"),
+    (75, "junto-badge--top"),
+    (74, "junto-badge--mid"),
+    (50, "junto-badge--mid"),
+    (49, "junto-badge--muted"),
+    (0, "junto-badge--muted"),
 ])
-def test_top_badge_class_thresholds(share, expected):
-    assert top_badge_class(share) == expected
+def test_match_badge_class_thresholds(pct, expected):
+    assert match_badge_class(pct) == expected
 
 
 def test_show_description_text_formats_markdown_and_escapes_html(monkeypatch):
@@ -28,6 +28,7 @@ def test_show_description_text_formats_markdown_and_escapes_html(monkeypatch):
 
     assert len(rendered) == 2
     out = rendered[0]
+    assert 'class="junto-job-desc"' in out
     assert "<strong>Senior</strong>" in out
     assert "<em>Dev</em>" in out
     assert "&amp;amp;" not in out

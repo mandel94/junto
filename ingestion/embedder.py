@@ -21,29 +21,57 @@ _model: SentenceTransformer | None = None
 MODEL_NAME = "intfloat/multilingual-e5-base"
 
 
+def _load_sentence_transformer(model_name: str = MODEL_NAME) -> SentenceTransformer:
+    logger.info("Loading embedding model: %s", model_name)
+    try:
+        model = SentenceTransformer(model_name, local_files_only=True)
+    except (OSError, ValueError):
+        logger.info("Model not in local cache, downloading %s", model_name)
+        prev_hf = os.environ.pop("HF_HUB_OFFLINE", None)
+        prev_tr = os.environ.pop("TRANSFORMERS_OFFLINE", None)
+        try:
+            model = SentenceTransformer(model_name)
+        finally:
+            if prev_hf is not None:
+                os.environ["HF_HUB_OFFLINE"] = prev_hf
+            if prev_tr is not None:
+                os.environ["TRANSFORMERS_OFFLINE"] = prev_tr
+    logger.debug("Embedding model loaded successfully")
+    return model
+
+
+def _load_cached_in_streamlit(model_name: str = MODEL_NAME) -> SentenceTransformer:
+    """Carica il modello tramite `@st.cache_resource` quando gira dentro Streamlit."""
+    import streamlit as st
+
+    @st.cache_resource(show_spinner=False)
+    def _cached(name: str) -> SentenceTransformer:
+        return _load_sentence_transformer(name)
+
+    return _cached(model_name)
+
+
+def _in_streamlit_runtime() -> bool:
+    try:
+        from streamlit.runtime.scriptrunner import get_script_run_ctx
+        return get_script_run_ctx() is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _get_model() -> SentenceTransformer:
     """
-    Carica il modello una sola volta per processo. Prima prova la cache locale: senza
-    rete il caricamento dura circa 5 s invece di 20-25 s, perché Hugging Face non viene
-    interrogato a ogni avvio. Se la cache manca, ripiega sul download normale.
+    Carica il modello una sola volta per processo (e via `@st.cache_resource` in Streamlit).
+    Prima prova la cache locale: senza rete il caricamento dura circa 5 s invece di 20-25 s,
+    perché Hugging Face non viene interrogato a ogni avvio. Se la cache manca, ripiega sul
+    download normale.
     """
     global _model
     if _model is None:
-        logger.info("Loading embedding model: %s", MODEL_NAME)
-        try:
-            _model = SentenceTransformer(MODEL_NAME, local_files_only=True)
-        except (OSError, ValueError):
-            logger.info("Model not in local cache, downloading %s", MODEL_NAME)
-            prev_hf = os.environ.pop("HF_HUB_OFFLINE", None)
-            prev_tr = os.environ.pop("TRANSFORMERS_OFFLINE", None)
-            try:
-                _model = SentenceTransformer(MODEL_NAME)
-            finally:
-                if prev_hf is not None:
-                    os.environ["HF_HUB_OFFLINE"] = prev_hf
-                if prev_tr is not None:
-                    os.environ["TRANSFORMERS_OFFLINE"] = prev_tr
-        logger.debug("Embedding model loaded successfully")
+        if _in_streamlit_runtime():
+            _model = _load_cached_in_streamlit(MODEL_NAME)
+        else:
+            _model = _load_sentence_transformer(MODEL_NAME)
     return _model
 
 

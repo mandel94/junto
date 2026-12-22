@@ -14,9 +14,24 @@ if str(_ROOT) not in sys.path:
 
 from db.connection import get_connection
 from db.profiles import has_model_checkpoint, set_model_phase
+from demo.mode import is_demo_mode
+from demo.store import get_demo_store
 
 
 def _load_profile(profile_id: int) -> dict | None:
+    if is_demo_mode():
+        rec = get_demo_store().get_profile_record(profile_id)
+        if not rec:
+            return None
+        return {
+            "id": rec["id"],
+            "onboarding_answers": rec["onboarding_answers"],
+            "profile_text": rec["profile_text"],
+            "model_phase": rec["model_phase"],
+            "created_at": rec["created_at"],
+            "updated_at": rec["updated_at"],
+            "name": rec["name"],
+        }
     conn = get_connection()
     with conn.cursor() as cur:
         cur.execute(
@@ -42,6 +57,8 @@ def _load_profile(profile_id: int) -> dict | None:
 
 
 def _feedback_count(profile_id: int) -> int:
+    if is_demo_mode():
+        return get_demo_store().count_ratings(profile_id)
     conn = get_connection()
     with conn.cursor() as cur:
         cur.execute("SELECT COUNT(*) FROM feedback WHERE profile_id = %s AND rating IS NOT NULL", (profile_id,))
@@ -111,6 +128,9 @@ def run() -> None:
     # ── profilo testuale ───────────────────────────────────────────────────────
     st.subheader("Sintesi del profilo")
     st.caption("Si aggiorna automaticamente man mano che valuti gli annunci, oppure quando modifichi i dati in Impostazioni.")
+    if is_demo_mode():
+        from demo.ui import render_demo_synthesis_notice
+        render_demo_synthesis_notice()
     st.write(profile["profile_text"] or "_Nessuna sintesi disponibile._")
 
     # ── dettagli onboarding ────────────────────────────────────────────────────

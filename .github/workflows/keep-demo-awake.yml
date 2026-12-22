@@ -1,0 +1,50 @@
+name: Keep Hugging Face Demo Awake
+
+on:
+  schedule:
+    # Ogni giorno alle 07:00 UTC (sotto la soglia di 48h di sleep degli Space gratuiti)
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping-demo-space:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Ping Hugging Face Space URL
+        env:
+          HF_SPACE_URL: ${{ vars.HF_SPACE_URL || secrets.HF_SPACE_URL }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${HF_SPACE_URL:-}" ]; then
+            echo "::notice::HF_SPACE_URL non configurata. Imposta la variabile repository (Settings -> Secrets and variables -> Actions -> Variables) con l'URL pubblico dello Space (es. https://<utente>-<space>.hf.space) per attivare il keep-alive automatico."
+            exit 0
+          fi
+
+          TARGET_URL="${HF_SPACE_URL%/}/"
+          echo "Invio ping keep-alive verso: ${TARGET_URL}"
+
+          HTTP_CODE=$(curl \
+            --silent \
+            --show-error \
+            --location \
+            --max-time 60 \
+            --retry 2 \
+            --retry-delay 10 \
+            --retry-all-errors \
+            --output /dev/null \
+            --write-out "%{http_code}" \
+            "${TARGET_URL}")
+
+          echo "HTTP status ricevuto: ${HTTP_CODE}"
+          if [ "${HTTP_CODE}" -ge 200 ] && [ "${HTTP_CODE}" -lt 400 ]; then
+            echo "Space raggiungibile e attivo."
+          else
+            echo "::error::Ping fallito verso ${TARGET_URL} (HTTP ${HTTP_CODE}). Verifica che lo Space sia in stato Running su Hugging Face."
+            exit 1
+          fi

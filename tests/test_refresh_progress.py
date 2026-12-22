@@ -40,3 +40,19 @@ def test_queued_state_has_no_running_key(tmp_path, monkeypatch):
     state = refresh.get_state(910)
     assert "running" not in state
     assert state.get("running") is None
+
+
+def test_progress_text_omits_remaining_time(monkeypatch):
+    """La barra UI mostra fase e tempo trascorso ma non il tempo rimanente."""
+    from ui.pages import digest
+
+    monkeypatch.setattr(digest.time, "time", lambda: 1060.0)
+    fraction, text = digest._progress_text({
+        "phase": "search",
+        "started_ts": 1000.0,
+        "progress": 0.25,
+    })
+    assert fraction == 0.25
+    assert "Cerco nuovi annunci" in text
+    assert "1 min 00 s trascorsi" in text
+    assert "rimanent" not in text.lower()

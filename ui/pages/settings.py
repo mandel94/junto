@@ -22,6 +22,8 @@ from db.connection import get_connection
 from db.profiles import (
     get_active_profile, mark_stale, reset_digest_state, update_answers, update_filters, update_name,
 )
+from demo.mode import is_demo_mode
+from demo.store import get_demo_store
 from ranking.filters import (
     COMPANY_SIZES, GEO_AREAS, JOB_TYPES, MAX_AGE_CHOICES, SECTORS, SENIORITY, WORK_MODES,
     normalize, summarize,
@@ -45,6 +47,8 @@ def _seed(key: str, value) -> str:
 
 
 def _count_available(profile_id: int) -> int:
+    if is_demo_mode():
+        return len(get_demo_store().candidate_job_ids(profile_id))
     from ranking.scorer import candidate_job_ids
     conn = get_connection()
     try:
@@ -139,7 +143,7 @@ def _filters_tab(profile) -> None:
         for name in ("areas", "cities", "modes", "sizes", "unknown", "salary", "seniority", "types",
                      "age", "title_keywords", "keywords", "sectors"):
             st.session_state.pop(k(name), None)
-    if where_changed:
+    if where_changed and not is_demo_mode():
         from ingestion.prep_engine import request as request_preparation
         request_preparation([pid], priority=pid)
         st.session_state["settings_flash"] = (
@@ -149,7 +153,7 @@ def _filters_tab(profile) -> None:
         st.session_state["settings_flash"] = (
             f"Filtri salvati. Il prossimo digest sceglie tra {n} annunci disponibili."
             if n else "Filtri salvati. Con questi filtri non c'è nessun annuncio disponibile: "
-                      "prova ad allargarli.")
+                      "prova ad allargarli o clicca «Cerca nuovi annunci» nel Digest.")
     st.rerun()
 
 
@@ -164,6 +168,10 @@ def _details_tab(profile) -> None:
 
     def _choice(options, value, default):
         return value if value in options else default
+
+    if is_demo_mode():
+        from demo.ui import render_demo_synthesis_notice
+        render_demo_synthesis_notice()
 
     with st.form(f"details_{pid}"):
         role = st.text_input("Ruolo attuale o più recente", key=_seed(k("role"), a.get("current_role", "")))
@@ -187,8 +195,12 @@ def _details_tab(profile) -> None:
                                     key=_seed(k("sal_min"), int(a.get("salary_min") or 0)))
         sal_max = col2.number_input("Stipendio atteso massimo (€/anno)", min_value=0, step=5_000,
                                     key=_seed(k("sal_max"), int(a.get("salary_max") or 0)))
-        st.caption("Salvando rigenero la sintesi del profilo, che guida la ricerca e la selezione degli annunci. "
-                   "Ci vuole circa mezzo minuto.")
+        st.caption(
+            "Salvando rigenero subito la sintesi del profilo e aggiorno il punteggio degli annunci nel catalogo demo."
+            if is_demo_mode()
+            else "Salvando rigenero la sintesi del profilo, che guida la ricerca e la selezione degli annunci. "
+                 "Ci vuole circa mezzo minuto."
+        )
         saved = st.form_submit_button("Salva e rigenera il profilo", type="primary")
 
     if not saved:
@@ -210,8 +222,10 @@ def _details_tab(profile) -> None:
     mark_stale(pid)
     reset_digest_state()
     st.session_state["settings_flash"] = (
-        "Profilo aggiornato." if by_llm else
-        "Profilo aggiornato con una sintesi semplificata: riprova più tardi per rigenerarla.")
+        "Profilo aggiornato."
+        if (by_llm or is_demo_mode())
+        else "Profilo aggiornato con una sintesi semplificata: riprova più tardi per rigenerarla."
+    )
     st.rerun()
 
 

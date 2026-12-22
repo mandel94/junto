@@ -19,6 +19,9 @@ import yaml
 from app_config import load_settings
 from db.connection import get_connection, vec_to_list
 from db.profiles import update_profile_text
+from demo.mode import is_demo_mode
+from demo.store import get_demo_store
+from demo.synthesizer import synthesize_profile_deterministic
 from ollama_client import get_ollama_client, get_ollama_model
 
 logger = logging.getLogger(__name__)
@@ -63,6 +66,16 @@ def update_profile_embedding(
         delta = cfg["delta"]
     if epsilon is None:
         epsilon = cfg["epsilon"]
+
+    if is_demo_mode():
+        return get_demo_store().update_profile_embedding(
+            profile_id,
+            alpha=alpha,
+            beta=beta,
+            gamma=gamma,
+            delta=delta,
+            epsilon=epsilon,
+        )
 
     conn = get_connection()
     try:
@@ -166,7 +179,25 @@ def refresh_profile_text(profile_id: int) -> bool:
     """
     Rigenera la sintesi testuale del profilo integrando i dati iniziali e i voti recenti.
     Restituisce True se aggiornata, False se Ollama fallisce o il profilo non esiste.
+    In modalità demo usa il generatore deterministico senza chiamare Ollama.
     """
+    if is_demo_mode():
+        store = get_demo_store()
+        rec = store.get_profile_record(profile_id)
+        if not rec:
+            return False
+        likes, dislikes = store.get_likes_and_dislikes(profile_id, limit=12)
+        new_text = synthesize_profile_deterministic(
+            rec.get("onboarding_answers") or {},
+            likes=likes,
+            dislikes=dislikes,
+        )
+        if not new_text:
+            return False
+        update_profile_text(profile_id, new_text)
+        logger.info("Sintesi deterministica del profilo demo %d aggiornata in base ai voti", profile_id)
+        return True
+
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -258,6 +289,12 @@ def maybe_refresh_profile_text_in_background(profile_id: int, *, is_new_rating: 
     )
     if every_n <= 0:
         return False
+
+    if is_demo_mode():
+        count = get_demo_store().count_ratings(profile_id)
+        if count <= 0 or count % every_n != 0:
+            return False
+        return refresh_profile_text(profile_id)
 
     conn = get_connection()
     try:

@@ -26,7 +26,7 @@ Ogni modifica a `ui/`, temi, CSS, layout, copy o nuovi componenti deve rispettar
 ## 3. Stati Interattivi e Feedback UX
 
 - **Hover e Focus accessibile:** ogni elemento cliccabile (pulsanti, link, card interattive) deve avere stato `:hover` percepibile e `:focus-visible` ad alto contrasto (`outline: 2px solid ...`) per la navigazione da tastiera.
-- **Attese > 2 secondi:** mostrare sempre una barra di avanzamento con tempo trascorso e stima, oppure uno stato disabilitato chiaro (`"Ricerca in corso..."`), mai un blocco silenzioso.
+- **Attese > 2 secondi:** mostrare sempre una barra di avanzamento con tempo trascorso, oppure uno stato disabilitato chiaro (`"Ricerca in corso..."`), mai un blocco silenzioso.
 - **Copy e Lingua:** italiano semplice per l'utente finale, zero gergo tecnico (`Rocchio`, `LightGBM`, `ranking`, `rating`, `feedback`, `embedding`, `LLM`), zero anglicismi evitabili (`job`) e zero em dash.
 
 ---

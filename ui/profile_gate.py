@@ -10,6 +10,7 @@ import html
 import streamlit as st
 
 from db.profiles import list_profiles, set_active_profile
+from demo.mode import is_demo_mode
 from ui.text import model_label
 
 COLUMNS = 4
@@ -52,6 +53,13 @@ def render_gate() -> None:
             'i suoi voti e il suo modello.</div>',
             unsafe_allow_html=True,
         )
+
+        if flash := st.session_state.pop("flash", None):
+            st.toast(flash)
+
+        if is_demo_mode():
+            from demo.ui import render_demo_gate_banner
+            render_demo_gate_banner()
 
         profiles = list_profiles()
         # card dei profili + una card per "Aggiungi profilo"

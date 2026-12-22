@@ -12,12 +12,16 @@ if str(_ROOT) not in sys.path:
 
 from db.connection import get_connection
 from db.profiles import get_active_profile
+from demo.mode import is_demo_mode
+from demo.store import get_demo_store
 from ui.components.job_card import render_job_card
 from ui.text import model_label
 from ui.widgets import render_empty_state
 
 
 def _load_bookmarked(profile_id: int) -> list[dict]:
+    if is_demo_mode():
+        return get_demo_store().load_bookmarked(profile_id)
     conn = get_connection()
     with conn.cursor() as cur:
         cur.execute(
@@ -41,6 +45,9 @@ def _load_bookmarked(profile_id: int) -> list[dict]:
 
 
 def _toggle_applied(job_id: int, profile_id: int, current: bool) -> None:
+    if is_demo_mode():
+        get_demo_store().toggle_applied(job_id, profile_id, current)
+        return
     conn = get_connection()
     with conn.cursor() as cur:
         cur.execute(
@@ -53,6 +60,9 @@ def _toggle_applied(job_id: int, profile_id: int, current: bool) -> None:
 
 def _remove_bookmark(job_id: int, profile_id: int) -> None:
     """Toglie il salvataggio. Se il job non era stato né valutato né rimandato, torna nel digest."""
+    if is_demo_mode():
+        get_demo_store().remove_bookmark(job_id, profile_id)
+        return
     conn = get_connection()
     with conn.cursor() as cur:
         cur.execute(
