@@ -10,3 +10,6 @@ pyan3 @ git+https://github.com/Technologicat/pyan.git
 
 # --- Test ---
 pytest>=8.0
+
+# --- Deploy Demo (Modal CLI, esclusa da requirements-demo.txt) ---
+modal

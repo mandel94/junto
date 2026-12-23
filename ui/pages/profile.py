@@ -16,6 +16,7 @@ from db.connection import get_connection
 from db.profiles import has_model_checkpoint, set_model_phase
 from demo.mode import is_demo_mode
 from demo.store import get_demo_store
+from ui.widgets import render_kpi_card, render_page_header
 
 
 def _load_profile(profile_id: int) -> dict | None:
@@ -105,7 +106,7 @@ def run() -> None:
         st.warning("Nessun profilo selezionato.")
         return
 
-    st.title(f"👤 {active.name}")
+    render_page_header(active.name, icon="user")
 
     profile = _load_profile(active.id)
     if not profile:
@@ -114,14 +115,15 @@ def run() -> None:
 
     answers: dict = profile["onboarding_answers"] or {}
 
-    # ── modello di ranking scelto dall'utente ──────────────────────────────────
+    # ── modello di selezione scelto dall'utente ────────────────────────────────
     phase = profile["model_phase"]
     fb_count = _feedback_count(active.id)
-    col_phase, col_fb = st.columns(2)
+    col_phase, col_fb = st.columns([2, 1])
     with col_phase:
-        _model_selector(active.id, phase)
+        with st.container(border=True, key="ag_card_profile_model"):
+            _model_selector(active.id, phase)
     with col_fb:
-        st.metric("Valutazioni totali", fb_count, delta=None)
+        render_kpi_card("Valutazioni totali", fb_count, icon="list")
 
     st.divider()
 
@@ -173,7 +175,7 @@ def run() -> None:
     excluded_sectors = answers.get("excluded_sectors", [])
     if excluded_roles or excluded_sectors:
         st.divider()
-        st.subheader("🚫 Filtri negativi")
+        st.subheader("Filtri negativi")
         if excluded_roles:
             st.markdown(f"**Ruoli esclusi:** {excluded_roles}")
         if excluded_sectors:
@@ -194,7 +196,7 @@ def run() -> None:
         "Gli altri profili non vengono toccati. **Non si può annullare.**"
     )
     confirmed = st.checkbox(f"Ho capito: elimina il profilo «{active.name}»", key="delete_profile_confirm")
-    if st.button("🗑 Elimina profilo", type="secondary", disabled=not confirmed):
+    if st.button("Elimina profilo", icon=":material/delete_outline:", type="secondary", disabled=not confirmed):
         delete_profile(active.id)
         clear_active_profile()
         st.rerun()

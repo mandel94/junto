@@ -92,7 +92,17 @@ def request(profile_ids: list[int], priority: int | None = None) -> None:
     _write_queue(q)
     for pos, pid in enumerate(ids, 1):
         if not refresh.is_running(pid):
-            refresh._write(pid, queued=True, stage=f"In coda (posizione {pos})")
+            # Azzera eventuali flag stale di una corsa precedente interrotta (evita che il
+            # nuovo heartbeat resusciti un vecchio running=True con started_ts di giorni fa).
+            refresh._write(
+                pid,
+                running=False,
+                queued=True,
+                error=None,
+                started_ts=None,
+                started_at=None,
+                stage=f"In coda (posizione {pos})",
+            )
     if ids:
         _ensure_running()
 

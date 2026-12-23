@@ -16,7 +16,7 @@ from demo.mode import is_demo_mode
 from demo.synthesizer import synthesize_profile_deterministic
 from ollama_client import get_ollama_client, get_ollama_model
 from db.logging_config import initialize_logging
-from ui.widgets import multiselect
+from ui.widgets import multiselect, render_discrete_progress, render_page_header
 from ranking.filters import GEO_AREAS, from_answers as filters_from_answers
 
 # Initialize logging for onboarding module
@@ -45,8 +45,10 @@ EXCLUDED_SECTORS = [
 
 
 def run() -> None:
-    st.title("Benvenuto in Junto 👋")
-    st.markdown("Rispondi a queste domande una volta sola: il tuo profilo verrà usato per personalizzare la selezione degli annunci.")
+    render_page_header(
+        "Benvenuto in Junto",
+        subtitle="Rispondi a queste domande una volta sola: il tuo profilo verrà usato per personalizzare la selezione degli annunci.",
+    )
     logger.info("Onboarding wizard started")
 
     if "ob_step" not in st.session_state:
@@ -63,30 +65,28 @@ def run() -> None:
         from demo.ui import render_demo_wizard_notice
         render_demo_wizard_notice()
 
-    # Se ci sono già profili, l'utente può tornare alla selezione senza crearne uno nuovo
-    from db.profiles import list_profiles
-    if list_profiles():
-        if st.button("← Torna alla selezione profilo", key="back_to_gate"):
-            st.session_state.pop("creating_profile", None)
-            st.session_state.pop("ob_step", None)
-            st.session_state.pop("ob_answers", None)
-            _clear_widget_state()
-            st.rerun()
-
     step = st.session_state.ob_step
-    st.progress((step + 1) / len(STEPS), text=f"Passo {step + 1} di {len(STEPS)} · {STEPS[step]}")
-    st.divider()
+    pct = int(round(((step + 1) / len(STEPS)) * 100))
 
-    if step == 0:
-        _step_a()
-    elif step == 1:
-        _step_b()
-    elif step == 2:
-        _step_c()
-    elif step == 3:
-        _step_d()
-    elif step == 4:
-        _step_summary()
+    with st.container(border=True, key="ag_card_wizard"):
+        render_discrete_progress(
+            title=f"Passo {step + 1} di {len(STEPS)} · {STEPS[step]}",
+            badge_text=f"{pct}% completato",
+            current=step + 1,
+            total=len(STEPS),
+            inline=True,
+        )
+
+        if step == 0:
+            _step_a()
+        elif step == 1:
+            _step_b()
+        elif step == 2:
+            _step_c()
+        elif step == 3:
+            _step_d()
+        elif step == 4:
+            _step_summary()
 
 
 # ─── blocchi ──────────────────────────────────────────────────────────────────
@@ -156,12 +156,23 @@ def _step_a() -> None:
         key=_k(a, "seniority_target", "mid"),
     )
 
-    if st.button("Avanti →", key="next_a"):
-        if not a.get("current_role", "").strip():
-            st.error("Inserisci almeno il tuo ruolo attuale.")
-        else:
-            st.session_state.ob_step += 1
+    from db.profiles import list_profiles
+    has_existing = bool(list_profiles())
+    col_back, _, col_next = st.columns([2.2, 3.6, 1.4])
+    with col_back:
+        if has_existing and st.button("← Torna alla selezione profilo", key="back_to_gate", width="stretch"):
+            st.session_state.pop("creating_profile", None)
+            st.session_state.pop("ob_step", None)
+            st.session_state.pop("ob_answers", None)
+            _clear_widget_state()
             st.rerun()
+    with col_next:
+        if st.button("Avanti →", type="primary", key="next_a", width="stretch"):
+            if not a.get("current_role", "").strip():
+                st.error("Inserisci almeno il tuo ruolo attuale.")
+            else:
+                st.session_state.ob_step += 1
+                st.rerun()
 
 
 def _step_b() -> None:
@@ -186,13 +197,13 @@ def _step_b() -> None:
         help="Utile per includere anche ruoli con margine di crescita.",
     )
 
-    col1, col2 = st.columns(2)
+    col1, _, col2 = st.columns([1.6, 4.0, 1.4])
     with col1:
-        if st.button("← Indietro", key="back_b"):
+        if st.button("← Indietro", key="back_b", width="stretch"):
             st.session_state.ob_step -= 1
             st.rerun()
     with col2:
-        if st.button("Avanti →", key="next_b"):
+        if st.button("Avanti →", type="primary", key="next_b", width="stretch"):
             if not a.get("skills", "").strip():
                 st.error("Inserisci almeno una competenza tecnica.")
             else:
@@ -246,13 +257,13 @@ def _step_c() -> None:
         key=_k(a, "company_size", ["qualsiasi"]),
     )
 
-    col1, col2 = st.columns(2)
+    col1, _, col2 = st.columns([1.6, 4.0, 1.4])
     with col1:
-        if st.button("← Indietro", key="back_c"):
+        if st.button("← Indietro", key="back_c", width="stretch"):
             st.session_state.ob_step -= 1
             st.rerun()
     with col2:
-        if st.button("Avanti →", key="next_c"):
+        if st.button("Avanti →", type="primary", key="next_c", width="stretch"):
             if a["salary_min"] and a["salary_max"] and a["salary_min"] > a["salary_max"]:
                 st.error("Il minimo non può essere superiore al massimo. Correggi il range salariale.")
             else:
@@ -279,13 +290,13 @@ def _step_d() -> None:
         key=_k(a, "other_exclusions", ""),
     )
 
-    col1, col2 = st.columns(2)
+    col1, _, col2 = st.columns([1.6, 3.2, 2.2])
     with col1:
-        if st.button("← Indietro", key="back_d"):
+        if st.button("← Indietro", key="back_d", width="stretch"):
             st.session_state.ob_step -= 1
             st.rerun()
     with col2:
-        if st.button("Completa onboarding →", key="next_d"):
+        if st.button("Completa onboarding →", type="primary", key="next_d", width="stretch"):
             st.session_state.ob_step += 1
             st.rerun()
 

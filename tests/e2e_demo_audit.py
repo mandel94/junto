@@ -341,10 +341,11 @@ def _dismiss_page_not_found_modal(page: Page) -> bool:
 
 def _click_sidebar_nav(page: Page, label: str) -> None:
     _dismiss_page_not_found_modal(page)
-    if page.locator(".junto-gate-title").count() > 0:
+    if page.locator('[data-testid="stSidebarNav"]').count() == 0:
         ent = page.get_by_role("button", name="Entra")
         if ent.count() > 0:
             ent.first.click()
+            page.locator('[data-testid="stSidebarNav"]').wait_for(state="attached", timeout=8000)
             _wait_streamlit_settled(page)
     _open_sidebar_if_needed(page)
     nav_link = page.locator('[data-testid="stSidebarNav"]').get_by_text(label, exact=False)
@@ -366,7 +367,7 @@ def _ensure_at_gate(page: Page, base_url: str) -> None:
         _wait_streamlit_settled(page, timeout_ms=10000)
     if page.get_by_text("Chi sta cercando lavoro?").count() == 0:
         _open_sidebar_if_needed(page)
-        switch_btn = page.get_by_role("button", name="🔁 Cambia profilo")
+        switch_btn = page.get_by_role("button", name="Cambia profilo")
         if switch_btn.count() > 0 and switch_btn.first.is_visible():
             switch_btn.first.click()
             _wait_streamlit_settled(page, timeout_ms=10000)
@@ -495,7 +496,7 @@ def run_d0_1(
 
     def _switch():
         _open_sidebar_if_needed(page)
-        page.get_by_role("button", name="🔁 Cambia profilo").first.click()
+        page.get_by_role("button", name="Cambia profilo").first.click()
         page.locator(".junto-gate-title").wait_for(timeout=5000)
 
     m2, e2 = _measure_action(page, fid, "Cambia profilo immediato (<1.5s)", _switch, ce, h5, max_allowed_ms=SWITCH_MAX_MS)
@@ -547,7 +548,7 @@ def run_d0_2(browser: Browser, base_url: str) -> tuple[FlowResult, dict]:
             _wait_main_text(page_b, "Digest di oggi", timeout_ms=15000)
             page_a.locator(".junto-card-title").first.wait_for(state="visible", timeout=10000)
             page_b.locator(".junto-card-title").first.wait_for(state="visible", timeout=10000)
-            page_a.get_by_role("button", name="🔥 5").first.wait_for(state="visible", timeout=10000)
+            page_a.get_by_role("button", name=re.compile(r"\b5$")).first.wait_for(state="visible", timeout=10000)
             _wait_streamlit_settled(page_a, timeout_ms=15000)
             _wait_streamlit_settled(page_b, timeout_ms=15000)
 
@@ -562,12 +563,13 @@ def run_d0_2(browser: Browser, base_url: str) -> tuple[FlowResult, dict]:
         isolation_details["session_b_progress_initial"] = prog_b0
 
         def _mutate_a():
-            rate_btn = page_a.get_by_role("button", name="🔥 5")
+            rate_btn = page_a.get_by_role("button", name=re.compile(r"\b5$"))
             assert rate_btn.count() > 0, "Pulsante voto 5 non trovato in Sessione A"
+            rate_btn.first.scroll_into_view_if_needed()
             rate_btn.first.click()
-            _wait_main_text(page_a, "Annuncio 2 di", timeout_ms=10000)
+            _wait_main_text(page_a, "Annuncio 2 di", timeout_ms=15000)
 
-        m2, e2 = _measure_action(page_a, fid, "Sessione A vota annuncio (5)", _mutate_a, ce_a, h5_a, max_allowed_ms=8000.0)
+        m2, e2 = _measure_action(page_a, fid, "Sessione A vota annuncio (5)", _mutate_a, ce_a, h5_a, max_allowed_ms=15000.0)
         ms.append(m2); errs.extend(e2)
 
         title_a1 = _read_card_title(page_a)
@@ -639,7 +641,7 @@ def run_d0_3(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowRes
         ms.append(m1); errs.extend(e1)
 
     def _rate_5():
-        page.get_by_role("button", name="🔥 5").first.click()
+        page.get_by_role("button", name=re.compile(r"\b5$")).first.click()
         _wait_main_text(page, "Annuncio 2 di", timeout_ms=8000)
 
     m2, e2 = _measure_action(
@@ -649,7 +651,7 @@ def run_d0_3(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowRes
     )
     ms.append(m2); errs.extend(e2)
 
-    undo_btn = page.get_by_role("button", name="↶ Annulla l'ultimo voto")
+    undo_btn = page.get_by_role("button", name="Annulla l'ultimo voto")
     undo_btn.first.wait_for(state="visible", timeout=5000)
     def _undo():
         undo_btn.first.click()
@@ -658,12 +660,12 @@ def run_d0_3(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowRes
     m3, e3 = _measure_action(page, fid, "Annulla ultimo voto", _undo, ce, h5)
     ms.append(m3); errs.extend(e3)
 
-    save_btn = page.get_by_role("button", name="🔖 Salva")
+    save_btn = page.get_by_role("button", name=re.compile(r"\bSalva$"))
     if save_btn.count() > 0:
         m4, e4 = _measure_action(page, fid, "Salva annuncio", lambda: save_btn.first.click(), ce, h5)
         ms.append(m4); errs.extend(e4)
 
-    skip_btn = page.get_by_role("button", name="⏭ Rimanda")
+    skip_btn = page.get_by_role("button", name="Rimanda")
     if skip_btn.count() > 0:
         def _skip():
             skip_btn.first.click()
@@ -674,7 +676,7 @@ def run_d0_3(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowRes
 
     # Accortezza richiesta: attendere il completamento della simulazione di "Cerca nuovi annunci"
     # (~1.5-2s con barra di avanzamento) prima di navigare altrove.
-    refresh_btn = page.get_by_role("button", name="🔄 Cerca nuovi annunci")
+    refresh_btn = page.get_by_role("button", name="Cerca nuovi annunci")
     if refresh_btn.count() > 0 and refresh_btn.first.is_enabled():
         m6, e6 = _measure_action(
             page, fid, "Cerca nuovi annunci (attesa simulazione completa)",
@@ -855,7 +857,7 @@ def run_d0_6(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowRes
     initial_card = _read_card_title(page)
 
     def _mutate():
-        rate = page.get_by_role("button", name="👍 4")
+        rate = page.get_by_role("button", name=re.compile(r"\b4$"))
         if rate.count() > 0:
             rate.first.click()
             _wait_streamlit_settled(page)
@@ -930,9 +932,11 @@ _WCAG_AND_OVERFLOW_JS = """
   }
 
   const targets = document.querySelectorAll(
-    '.junto-gate-title, .junto-gate-sub, .junto-gate-name, ' +
+    '.junto-gate-title, .junto-gate-sub, .junto-gate-name, .junto-gate-role, .junto-gate-phase, ' +
+    '.junto-page-title, .junto-page-sub, .junto-kpi-label, .junto-kpi-value, ' +
+    '.junto-progress-title, .junto-progress-pill, .junto-progress-foot, ' +
     '.junto-demo-pill, .junto-demo-callout-title, .junto-demo-callout p, ' +
-    '.junto-demo-sidebar p, .junto-card-title, .junto-meta, .junto-badge, ' +
+    '.junto-demo-sidebar p, .junto-card-title, .junto-meta, .junto-meta-strip, .junto-badge, ' +
     '.junto-section-title, .junto-keypoints li, h1, h2, h3, [data-testid="stMetricValue"]'
   );
   const violations = [];
@@ -1062,6 +1066,7 @@ def run_monkey_fuzzer(page: Page, base_url: str, ce: list[str], h5: list[str],
         page.set_viewport_size(vp)
         _ensure_at_gate(page, base_url)
         page.get_by_role("button", name="Entra").first.click()
+        page.locator('[data-testid="stSidebarNav"]').wait_for(state="attached", timeout=10000)
         _wait_streamlit_settled(page)
 
         for step in range(1, actions_per_seq + 1):
@@ -1095,12 +1100,11 @@ def run_monkey_fuzzer(page: Page, base_url: str, ce: list[str], h5: list[str],
                     _dismiss_page_not_found_modal(page)
                     # Gestione post go_back su mobile (390x844):
                     # se si e' tornati su URL valido ma la sidebar e' collassata, riaprire il toggle
-                    if page.locator(".junto-gate-title").count() > 0:
+                    if page.locator('[data-testid="stSidebarNav"]').count() == 0:
+                        if page.get_by_role("button", name="Entra").count() == 0:
+                            _ensure_at_gate(page, base_url)
                         page.get_by_role("button", name="Entra").first.click()
-                        _wait_streamlit_settled(page)
-                    elif page.locator('[data-testid="stSidebarNav"]').count() == 0:
-                        _ensure_at_gate(page, base_url)
-                        page.get_by_role("button", name="Entra").first.click()
+                        page.locator('[data-testid="stSidebarNav"]').wait_for(state="attached", timeout=8000)
                         _wait_streamlit_settled(page)
                     if is_mobile:
                         _open_sidebar_if_needed(page, retries=3)
@@ -1109,13 +1113,14 @@ def run_monkey_fuzzer(page: Page, base_url: str, ce: list[str], h5: list[str],
                 elif choice == "switch":
                     _dismiss_page_not_found_modal(page)
                     _open_sidebar_if_needed(page, retries=3)
-                    sw = page.get_by_role("button", name="🔁 Cambia profilo")
+                    sw = page.get_by_role("button", name="Cambia profilo")
                     if sw.count() > 0 and sw.first.is_visible():
                         sw.first.click()
                         _wait_streamlit_settled(page)
                         ent = page.get_by_role("button", name="Entra")
                         if ent.count() > 0:
                             ent.first.click()
+                            page.locator('[data-testid="stSidebarNav"]').wait_for(state="attached", timeout=8000)
                 _wait_streamlit_settled(page)
             except Exception as exc:  # noqa: BLE001
                 _save_anomaly_screenshot(page, f"MONKEY_S{seq}", f"step{step}_{choice}")

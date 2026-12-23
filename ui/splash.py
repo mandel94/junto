@@ -11,6 +11,8 @@ import html
 
 import streamlit as st
 
+from ui.widgets import svg_icon
+
 SPLASH_KEY = "splash_shown"
 SPLASH_SECONDS = 1.6
 
@@ -55,7 +57,7 @@ def _splash_html() -> str:
     return (
         _SPLASH_CSS
         + '<div class="junto-splash" role="status" aria-live="polite">'
-        + '<div class="logo">🔍</div>'
+        + f'<div class="logo">{svg_icon("search", size=44)}</div>'
         + f"<h1>{html.escape('Junto')}</h1>"
         + f'<div class="sub">{html.escape("Il tuo agente per la ricerca di lavoro")}</div>'
         + '<div class="ring"></div>'

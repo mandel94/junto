@@ -1,9 +1,8 @@
 """
 Componenti UI riutilizzabili per la Modalità Demo (`JUNTO_DEMO_MODE=1`).
 
-Tutti gli stili usano classi `.junto-demo-*` definite in `ui/theme/css.py`
-tramite le variabili semantiche del tema Light Frosted Glass (contrasto WCAG 2.1 AA)
-e zero em dash.
+Tutti gli stili usano classi `.junto-demo-*` definite nella visione attiva
+(`ui/themes/aurora-glass/overrides.css`) con contrasto WCAG 2.1 AA e zero em dash.
 """
 from __future__ import annotations
 
@@ -52,7 +51,7 @@ def render_demo_gate_banner() -> None:
 
 
 def render_demo_sidebar_box() -> None:
-    """Box compatto Light Frosted Glass in sidebar con stato demo e pulsante Ripristina demo."""
+    """Box compatto frosted glass in sidebar con stato demo e pulsante Ripristina demo."""
     meta = get_demo_metadata()
     total_jobs = int(meta.get("total_jobs") or 0)
     st.markdown(
@@ -85,8 +84,8 @@ def render_demo_wizard_notice() -> None:
         '</div>'
         f'<p>Puoi creare liberamente qualsiasi profilo, ma questa demo online lavora su un '
         f'<strong>catalogo ristretto di {total_jobs} annunci di esempio</strong> nei principali '
-        f'settori inclusi: <strong>{html.escape(sectors)}</strong>.</p>'
-        '<p>Nella <strong>versione completa in produzione</strong>, Junto esegue ricerche automatiche '
+        f'settori inclusi: <strong>{html.escape(sectors)}</strong>. '
+        'Nella <strong>versione completa in produzione</strong>, Junto esegue ricerche automatiche '
         'in tempo reale sui portali di lavoro per qualunque ruolo o settore inserito.</p>'
         '</div>',
         unsafe_allow_html=True,
@@ -94,7 +93,7 @@ def render_demo_wizard_notice() -> None:
 
 
 def render_demo_synthesis_notice() -> None:
-    """Avviso obbligatorio accanto alla Sintesi del profilo: modello deterministico vs LLM in produzione."""
+    """Avviso obbligatorio accanto alla Sintesi del profilo: modello deterministico vs versione completa."""
     st.markdown(
         '<div class="junto-demo-callout junto-demo-callout--warn">'
         '<div class="junto-demo-callout-head">'
@@ -102,11 +101,10 @@ def render_demo_synthesis_notice() -> None:
         '<span class="junto-demo-callout-title">Sintesi generata con modello deterministico</span>'
         '</div>'
         '<p>In questa demo online la sintesi del profilo è generata tramite un '
-        '<strong>modello deterministico</strong> per limiti di memoria e risorse del server gratuito.</p>'
-        '<p>Nella <strong>versione completa in produzione</strong>, Junto utilizza un '
-        '<strong>modello linguistico AI (LLM)</strong> che rielabora in modo dinamico e personalizzato '
-        'il profilo imparando dai voti e dalle motivazioni scritte dall\'utente, oltre a estrarre '
-        'automaticamente i punti chiave dagli annunci appena raccolti.</p>'
+        '<strong>modello deterministico</strong> per limiti di memoria e risorse del server gratuito. '
+        'Nella <strong>versione completa in produzione</strong>, Junto rielabora in modo dinamico e '
+        'personalizzato il profilo imparando dai voti e dalle motivazioni scritte dall\'utente, oltre '
+        'a estrarre automaticamente i punti chiave dagli annunci appena raccolti.</p>'
         '</div>',
         unsafe_allow_html=True,
     )

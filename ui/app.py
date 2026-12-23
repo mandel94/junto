@@ -2,9 +2,9 @@
 Entry point Streamlit per Junto.
 Avviare dalla root del progetto: streamlit run ui/app.py
 """
+import html
 import sys
 from pathlib import Path
-from time import time
 
 # Aggiunge la root del progetto al path in modo che i moduli (db, ranking, ecc.)
 # siano importabili indipendentemente dalla directory di lavoro.
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 st.set_page_config(
     page_title="Junto - Ricerca di lavoro",
-    page_icon="🔍",
+    page_icon=":material/search:",
     layout="wide",
     # "auto": su schermi stretti la sidebar parte chiusa e non copre il contenuto
     initial_sidebar_state="auto",
@@ -54,11 +54,13 @@ if not is_demo_mode():
 
 
 # ─── accesso: profilo richiesto prima di qualsiasi pagina ─────────────────────
-# 1. nessun profilo nel DB  → wizard per crearne uno
-# 2. profili esistenti, nessuna selezione in questa sessione → schermata di selezione
-# 3. profilo selezionato → app normale, con il profilo attivo in sidebar
+# 1. nessun profilo nel DB  -> wizard per crearne uno
+# 2. profili esistenti, nessuna selezione in questa sessione -> schermata di selezione
+# 3. profilo selezionato -> app normale, con il profilo attivo in sidebar
 from db.profiles import get_active_profile, clear_active_profile, list_profiles
 from ui.profile_gate import render_gate
+from ui.text import model_label
+from ui.widgets import svg_icon
 
 if st.session_state.get("creating_profile"):
     from onboarding.wizard import run as run_onboarding
@@ -90,33 +92,57 @@ if entering:
 # l'unica nav dell'app (st.Page), con etichette e ordine controllati.
 from ui.pages import digest, bookmarked, history, profile, settings, stats
 
-p_digest = st.Page(digest.run, title="Digest di oggi", icon="📋", url_path="digest", default=True)
-p_bookmarked = st.Page(bookmarked.run, title="Salvati", icon="🔖", url_path="bookmarked")
+p_digest = st.Page(digest.run, title="Digest di oggi", icon=":material/article:", url_path="digest", default=True)
+p_bookmarked = st.Page(bookmarked.run, title="Salvati", icon=":material/bookmark_border:", url_path="bookmarked")
 st.session_state["_nav_pages"] = {"digest": p_digest, "bookmarked": p_bookmarked}
 
 nav = st.navigation(
     [
         p_digest,
         p_bookmarked,
-        st.Page(history.run, title="Storico", icon="🕘", url_path="storico"),
-        st.Page(profile.run, title="Profilo", icon="👤", url_path="profilo"),
-        st.Page(settings.run, title="Impostazioni", icon="⚙️", url_path="impostazioni"),
-        st.Page(stats.run, title="Statistiche", icon="📊", url_path="stats"),
+        st.Page(history.run, title="Storico", icon=":material/history:", url_path="storico"),
+        st.Page(profile.run, title="Profilo", icon=":material/person:", url_path="profilo"),
+        st.Page(settings.run, title="Impostazioni", icon=":material/settings:", url_path="impostazioni"),
+        st.Page(stats.run, title="Statistiche", icon=":material/bar_chart:", url_path="stats"),
     ]
 )
 
 with st.sidebar:
     # Non è un titolo (st.title): la pagina ha già il suo h1, e la sidebar non deve averne un altro
-    st.markdown('<div class="junto-brand">🔍 Junto</div>', unsafe_allow_html=True)
-    st.caption("Agente per la ricerca di lavoro")
+    st.markdown(
+        '<div>'
+        f'<div class="junto-brand"><span class="junto-brand-icon">{svg_icon("search", size=20)}</span>'
+        '<span>Junto</span></div>'
+        '<div class="junto-brand-sub">Agente per la ricerca di lavoro</div>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
     if is_demo_mode():
         from demo.ui import render_demo_sidebar_box
         render_demo_sidebar_box()
-    st.divider()
-    st.markdown(f"**Profilo:** {active_profile.name}")
+
+    role_sub = str((active_profile.onboarding_answers or {}).get("current_role") or "").strip()
+    role_html = (
+        f'<div class="junto-sidebar-profile-meta">{html.escape(role_sub)}</div>'
+        if role_sub
+        else ""
+    )
+    st.markdown(
+        '<div class="junto-sidebar-profile">'
+        f'<div class="junto-sidebar-profile-name">{html.escape(active_profile.name)}</div>'
+        f'{role_html}'
+        f'<div class="junto-sidebar-profile-meta">Modello: {html.escape(model_label(active_profile.model_phase))}</div>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
     # on_click esegue clear_active_profile prima del body al rerun: uscita immediata al Profile Gate
-    st.button("🔁 Cambia profilo", width="stretch", key="switch_profile_btn",
-              on_click=clear_active_profile)
+    st.button(
+        "Cambia profilo",
+        icon=":material/swap_horiz:",
+        width="stretch",
+        key="switch_profile_btn",
+        on_click=clear_active_profile,
+    )
 
 # Il refresh degli annunci sta nella pagina Daily Digest (dove ha effetto).
 loading_slot.empty()

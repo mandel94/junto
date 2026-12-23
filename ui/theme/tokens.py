@@ -78,6 +78,29 @@ THEMES = {
             "focus": "#1E4FD8",
         },
     },
+    # Tema Aurora Glass: Light Frosted Glassmorphism (Design Vision Pack v1.0.0).
+    "aurora-glass": {
+        "label": "Aurora Glass",
+        "base": "light",
+        "colors": {
+            "background": "#F8FAFC",
+            "surface": "#FFFFFF",
+            "surface_muted": "#F5F7FB",
+            "border": "#DBEAFE",
+            "text": "#0F172A",
+            "text_muted": "#64748B",
+            "primary": "#2563EB",
+            "primary_text": "#FFFFFF",
+            "action": "#1D4ED8",
+            "action_text": "#FFFFFF",
+            "action_soft": "#EFF6FF",
+            "success": "#15803D",
+            "success_soft": "#F0FDF4",
+            "destructive": "#B91C1C",
+            "destructive_soft": "#FEE2E2",
+            "focus": "#2563EB",
+        },
+    },
     # Tema Light Frosted Glass: superfici vetro chiaro su mesh pastello morbido.
     "frosted_glass": {
         "label": "Light Frosted Glass",

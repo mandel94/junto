@@ -1,0 +1,52 @@
+/* Legacy Frosted Glass v1 - fallback atomico basato solo su variabili CSS. */
+
+html, body, .stApp {
+  font-family: var(--font-family) !important;
+  color: var(--text-primary) !important;
+  background-color: var(--bg-base) !important;
+}
+
+[data-testid="stAppViewContainer"] {
+  background: var(--bg-mesh) !important;
+  background-attachment: fixed !important;
+}
+
+[data-testid="stHeader"] {
+  background: transparent !important;
+}
+
+[data-testid="stSidebar"] > div:first-child {
+  background: var(--glass-bg-strong) !important;
+  backdrop-filter: blur(var(--glass-blur-radius));
+  -webkit-backdrop-filter: blur(var(--glass-blur-radius));
+  border-right: 1px solid var(--glass-border-outer) !important;
+}
+
+[data-testid="stVerticalBlockBorderWrapper"] > div {
+  background: var(--glass-bg-default) !important;
+  backdrop-filter: blur(var(--glass-blur-radius));
+  -webkit-backdrop-filter: blur(var(--glass-blur-radius));
+  border: 1px solid var(--glass-border-outer) !important;
+  border-radius: var(--radius-card) !important;
+  box-shadow: inset 0 1px 0 0 var(--glass-border-inner), var(--shadow-soft) !important;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus) !important;
+  outline-offset: 2px;
+}
+
+[data-baseweb="select"] input:focus-visible,
+[data-baseweb="input"] input:focus-visible,
+[data-baseweb="base-input"] input:focus-visible,
+[data-baseweb="textarea"] textarea:focus-visible,
+[data-baseweb="base-input"] textarea:focus-visible {
+  outline: none !important;
+}
+
+[data-baseweb="select"]:has(:focus-visible) > div,
+[data-baseweb="input"]:has(:focus-visible),
+[data-baseweb="textarea"]:has(:focus-visible) {
+  outline: 2px solid var(--focus) !important;
+  outline-offset: 2px !important;
+}

@@ -1,0 +1,17 @@
+{
+  "theme_name": "legacy-v1",
+  "label": "Legacy Frosted Glass v1",
+  "version": "1.0.0",
+  "author": "Junto Team",
+  "base_mode": "light",
+  "description": "Snapshot congelato del tema Light Frosted Glass precedente, mantenuto come fallback atomico.",
+  "streamlit_theme": {
+    "base": "light",
+    "primaryColor": "#2563EB",
+    "backgroundColor": "#F4F7FC",
+    "secondaryBackgroundColor": "#EDF2FA",
+    "textColor": "#111827",
+    "font": "sans serif"
+  },
+  "references": []
+}

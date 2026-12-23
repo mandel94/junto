@@ -2,11 +2,11 @@
 Componente riutilizzabile: card di un annuncio.
 
 Riga 1: titolo + badge "X% affine" (corrispondenza assoluta al profilo, 0-100%)
-Riga 2: azienda · località · modalità
+Riga 2: azienda · località · modalità + fascia metadati (stipendio, contratto, data)
 Riga 3: chip con le skill del profilo presenti nell'annuncio
-Poi: punti chiave, link all'annuncio, voto.
+Poi: punti chiave, descrizione espandibile, link all'annuncio, azioni di voto.
 
-Stili: classi `.junto-*` definite in ui/theme/css.py (solo variabili del tema).
+Stili: classi semantiche `.junto-*` definite nella visione attiva (`ui/themes/`).
 Testi: ripuliti con ui.text.clean_text, poi escapati prima di andare nell'HTML.
 """
 from datetime import date as date_type
@@ -16,6 +16,7 @@ import streamlit as st
 
 from app_config import load_settings
 from ui.text import clean_text, format_description_html
+from ui.widgets import svg_icon
 
 RATING_LEGEND = (
     "1 = non mi interessa · 2 = poco · 3 = nella media · "
@@ -71,10 +72,10 @@ def _work_mode_label(job: dict) -> str:
     is_remote = job.get("is_remote")
     job_type = (job.get("job_type") or "").lower()
     if is_remote and "hybrid" in job_type:
-        return "ibrido"
+        return "Ibrido"
     if is_remote:
-        return "remoto"
-    return "in sede"
+        return "Remoto"
+    return "In sede"
 
 
 def _show_description_text(text: str) -> None:
@@ -113,54 +114,77 @@ def render_job_card(job: dict, show_rating: bool = True) -> None:
     profile_skills = st.session_state.get("profile_skills", []) or []
     matched_skills = _extract_skills(job, profile_skills, k=3)
 
-    with st.container(border=True):
+    with st.container(border=True, key=f"ag_card_job_{job_id}"):
         col_title, col_score = st.columns([4.2, 1.3], vertical_alignment="center")
         with col_title:
             st.markdown(f'<div class="junto-card-title">{title}</div>', unsafe_allow_html=True)
         with col_score:
             if match_pct is not None:
                 st.markdown(
-                    f'<div><span class="junto-badge {match_badge_class(match_pct)}">{match_pct:.0f}% affine</span>'
-                    '<div class="junto-badge-caption">al tuo profilo</div></div>',
+                    '<div class="junto-badge-wrap">'
+                    f'<span class="junto-badge {match_badge_class(match_pct)}">{match_pct:.0f}% affine</span>'
+                    '<div class="junto-badge-caption">al tuo profilo</div>'
+                    '</div>',
                     unsafe_allow_html=True,
                 )
             else:
-                st.markdown('<span class="junto-badge junto-badge--muted">-</span>',
-                            unsafe_allow_html=True)
+                st.markdown(
+                    '<div class="junto-badge-wrap">'
+                    '<span class="junto-badge junto-badge--muted">-</span>'
+                    '</div>',
+                    unsafe_allow_html=True,
+                )
 
         mode = _work_mode_label(job)
         elems = [f"<strong>{company}</strong>"]
         if location:
             elems.append(location)
         elems.append(mode)
-        st.markdown(f'<div class="junto-meta">{" · ".join(elems)}</div>', unsafe_allow_html=True)
 
+        if sal_min and sal_max:
+            sal_label = f"{int(sal_min)//1000}k–{int(sal_max)//1000}k {sal_cur}"
+        elif sal_min:
+            sal_label = f"da {int(sal_min)//1000}k {sal_cur}"
+        elif sal_max:
+            sal_label = f"fino a {int(sal_max)//1000}k {sal_cur}"
+        else:
+            sal_label = "Stipendio non indicato"
+
+        days_ago = "data non indicata"
+        if date_posted:
+            if isinstance(date_posted, str):
+                import pandas as pd
+                date_posted = pd.to_datetime(date_posted).date()
+            delta = (date_type.today() - date_posted).days
+            days_ago = f"{delta} giorno fa" if delta == 1 else f"{delta} giorni fa"
+        date_source = days_ago + (f" · {source.capitalize()}" if source else "")
+
+        meta_items = [
+            f'<span class="junto-meta-item">{svg_icon("wallet", size=14)}<span>{html.escape(sal_label)}</span></span>'
+        ]
+        if job_type:
+            meta_items.append(
+                f'<span class="junto-meta-item">{svg_icon("clock", size=14)}'
+                f'<span>{html.escape(job_type.capitalize())}</span></span>'
+            )
+        meta_items.append(
+            f'<span class="junto-meta-item">{svg_icon("calendar", size=14)}'
+            f'<span>{html.escape(date_source)}</span></span>'
+        )
+
+        chips_html = ""
         if matched_skills:
             chips = "".join(f'<span class="junto-chip">{html.escape(s)}</span>' for s in matched_skills)
-            st.markdown(chips, unsafe_allow_html=True)
+            chips_html = f'<div style="margin-top:8px;">{chips}</div>'
 
-        col_a, col_b, col_c = st.columns(3)
-        with col_a:
-            if sal_min and sal_max:
-                st.caption(f"💰 {int(sal_min)//1000}k–{int(sal_max)//1000}k {sal_cur}")
-            elif sal_min:
-                st.caption(f"💰 da {int(sal_min)//1000}k {sal_cur}")
-            elif sal_max:
-                st.caption(f"💰 fino a {int(sal_max)//1000}k {sal_cur}")
-            else:
-                st.caption("💰 Stipendio non indicato")
-        with col_b:
-            if job_type:
-                st.caption(f"📋 {job_type.capitalize()}")
-        with col_c:
-            days_ago = "data non indicata"
-            if date_posted:
-                if isinstance(date_posted, str):
-                    import pandas as pd
-                    date_posted = pd.to_datetime(date_posted).date()
-                delta = (date_type.today() - date_posted).days
-                days_ago = f"{delta} giorno fa" if delta == 1 else f"{delta} giorni fa"
-            st.caption(f"📅 {days_ago}" + (f" · {source.capitalize()}" if source else ""))
+        st.markdown(
+            '<div>'
+            f'<div class="junto-meta">{" · ".join(elems)}</div>'
+            f'<div class="junto-meta-strip">{"".join(meta_items)}</div>'
+            f'{chips_html}'
+            '</div>',
+            unsafe_allow_html=True,
+        )
 
         st.divider()
 
@@ -181,36 +205,60 @@ def render_job_card(job: dict, show_rating: bool = True) -> None:
                 _show_description_text(description or "Nessuna descrizione disponibile.")
 
         if url:
-            st.link_button("🔗 Apri l'annuncio", url)
+            st.link_button("Apri l'annuncio", url, icon=":material/open_in_new:")
 
         if show_rating:
             cooldown = load_settings().get("digest", {}).get("skip_cooldown_days", 7)
-            st.markdown("**Come lo valuti?**")
+            st.markdown(
+                '<div class="junto-rating-prompt">Dai un voto per istruire il modello:</div>',
+                unsafe_allow_html=True,
+            )
             st.caption(RATING_LEGEND)
 
             with st.expander("Aggiungi un motivo (opzionale)", expanded=False, key=f"reason_{job_id}"):
-                st.text_input("👍 Mi piace perché…", key=f"like_reason_{job_id}")
-                st.text_input("👎 Non mi piace perché…", key=f"dislike_reason_{job_id}")
+                st.text_input("Mi piace perché...", key=f"like_reason_{job_id}")
+                st.text_input("Non mi piace perché...", key=f"dislike_reason_{job_id}")
 
-            cols = st.columns([1, 1, 1, 1, 1, 1.35, 1.15])
-            LABELS = {1: "😑 1", 2: "🤔 2", 3: "😶 3", 4: "👍 4", 5: "🔥 5"}
-            for i, (rating, label) in enumerate(LABELS.items()):
+            cols = st.columns([1, 1, 1, 1, 1, 1.4, 1.4])
+            icons = {
+                1: ":material/star_border:",
+                2: ":material/star_border:",
+                3: ":material/star_half:",
+                4: ":material/star:",
+                5: ":material/star:",
+            }
+            for i, rating in enumerate((1, 2, 3, 4, 5)):
                 with cols[i]:
-                    if st.button(label, key=f"rate_{job_id}_{rating}", width="stretch",
-                                 help=RATING_LEGEND):
+                    if st.button(
+                        str(rating),
+                        icon=icons[rating],
+                        key=f"rate_{job_id}_{rating}",
+                        width="stretch",
+                        help=RATING_LEGEND,
+                    ):
                         like_r = st.session_state.get(f"like_reason_{job_id}", "").strip()
                         dislike_r = st.session_state.get(f"dislike_reason_{job_id}", "").strip()
                         st.session_state["pending_rating"] = (job_id, rating, like_r, dislike_r)
                         st.rerun()
 
             with cols[5]:
-                if st.button("⏭ Rimanda", key=f"skip_{job_id}", width="stretch",
-                             help=f"Non lo valuti ora: ricompare nel digest dopo {cooldown} giorni."):
-                    st.session_state["pending_skip"] = job_id
+                if st.button(
+                    "Salva",
+                    icon=":material/bookmark_border:",
+                    key=f"bookmark_{job_id}",
+                    width="stretch",
+                    help="Lo salvi nella pagina Salvati per candidarti più tardi.",
+                ):
+                    st.session_state["pending_bookmark"] = job_id
                     st.rerun()
 
             with cols[6]:
-                if st.button("🔖 Salva", key=f"bookmark_{job_id}", width="stretch",
-                             help="Lo salvi nella pagina Salvati per candidarti più tardi."):
-                    st.session_state["pending_bookmark"] = job_id
+                if st.button(
+                    "Rimanda",
+                    icon=":material/skip_next:",
+                    key=f"skip_{job_id}",
+                    width="stretch",
+                    help=f"Non lo valuti ora: ricompare nel digest dopo {cooldown} giorni.",
+                ):
+                    st.session_state["pending_skip"] = job_id
                     st.rerun()

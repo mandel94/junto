@@ -1,0 +1,22 @@
+{
+  "theme_name": "aurora-glass",
+  "label": "Aurora Glass",
+  "version": "1.0.0",
+  "author": "Design System Gemini & Junto Team",
+  "base_mode": "light",
+  "description": "Light Frosted Glassmorphism ispirato ad Apple e Linear: superfici satinate con backdrop blur 16px su mesh pastello lavanda, celeste e lilla.",
+  "streamlit_theme": {
+    "base": "light",
+    "primaryColor": "#2563EB",
+    "backgroundColor": "#F8FAFC",
+    "secondaryBackgroundColor": "#F5F7FB",
+    "textColor": "#0F172A",
+    "font": "sans serif"
+  },
+  "references": [
+    "references/01_profile_gate.png",
+    "references/02_digest_header_and_card.png",
+    "references/03_stats_kpi_and_charts.png",
+    "references/04_empty_states_and_wizard.png"
+  ]
+}

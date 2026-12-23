@@ -15,8 +15,7 @@ from db.profiles import get_active_profile
 from demo.mode import is_demo_mode
 from demo.store import get_demo_store
 from ui.components.job_card import render_job_card
-from ui.text import model_label
-from ui.widgets import render_empty_state
+from ui.widgets import render_empty_state, render_page_header
 
 
 def _load_bookmarked(profile_id: int) -> list[dict]:
@@ -78,19 +77,17 @@ def _remove_bookmark(job_id: int, profile_id: int) -> None:
 
 
 def run() -> None:
-    st.title("🔖 Salvati")
+    render_page_header("Salvati", icon="bookmark")
 
     profile = get_active_profile()
     if profile is None:
         st.info("Seleziona un profilo.")
         return
     profile_id = profile.id
-    with st.sidebar:
-        st.caption(f"Modello: **{model_label(profile.model_phase)}**")
     jobs = _load_bookmarked(profile_id)
     if not jobs:
         render_empty_state(
-            "🔖",
+            "bookmark",
             "Nessun annuncio salvato",
             "Quando trovi un'offerta interessante nel Digest di oggi, premi Salva per ritrovarla qui.",
         )
@@ -98,7 +95,7 @@ def run() -> None:
         if "digest" in nav_pages:
             _, col_btn, _ = st.columns([2, 2, 2])
             with col_btn:
-                if st.button("📋 Torna al Digest", type="primary", width="stretch", key="empty_bookmarked_digest"):
+                if st.button("Torna al Digest", icon=":material/article:", type="primary", width="stretch", key="empty_bookmarked_digest"):
                     st.switch_page(nav_pages["digest"])
         return
 
@@ -125,13 +122,17 @@ def run() -> None:
                     _toggle_applied(job_id, profile_id, applied)
                     st.rerun()
         with col_remove:
-            if st.button("🗑 Rimuovi dai salvati", key=f"unbookmark_{job_id}",
+            if st.button("Rimuovi dai salvati", icon=":material/delete_outline:", key=f"unbookmark_{job_id}",
                          help="Toglie il salvataggio. Non registra alcun voto."):
                 _remove_bookmark(job_id, profile_id)
                 st.rerun()
 
         if applied:
-            st.success("✅ Candidatura inviata")
+            st.markdown(
+                '<div class="junto-status-pill junto-status-pill--success" style="margin-bottom:8px;">'
+                'Candidatura inviata</div>',
+                unsafe_allow_html=True,
+            )
 
         render_job_card(job, show_rating=False)
         st.divider()

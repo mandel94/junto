@@ -1,15 +1,15 @@
 # Tema Junto: colori base dei widget nativi di Streamlit.
-# Valori del tema "limonata" (ui/theme/tokens.py). Se cambi ui.theme in
+# Valori del tema "aurora-glass" (ui/themes/aurora-glass/tokens.json). Se cambi ui.theme in
 # config/settings.yaml, aggiorna anche questo file con i colori del tema scelto:
 # Streamlit legge questi valori solo all'avvio, non da settings.yaml.
-# Il resto (card, badge, font, forme) è gestito dal CSS generato in ui/theme/css.py.
+# Il resto (card, badge, font, forme) è gestito dal CSS compilato in ui/theme/loader.py.
 
 [theme]
 base = "light"
 primaryColor = "#2563EB"
-backgroundColor = "#F4F7FC"
-secondaryBackgroundColor = "#EDF2FA"
-textColor = "#111827"
+backgroundColor = "#F8FAFC"
+secondaryBackgroundColor = "#F5F7FB"
+textColor = "#0F172A"
 font = "sans serif"
 
 [server]

@@ -62,14 +62,14 @@ def _write(profile_id: int, **fields) -> None:
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(serializable, f, ensure_ascii=False)
     import time
-    for attempt in range(5):
+    for attempt in range(10):
         try:
             os.replace(tmp, _state_path(profile_id))
             break
         except PermissionError:
-            if attempt == 4:
+            if attempt == 9:
                 raise
-            time.sleep(0.05)
+            time.sleep(0.05 * (attempt + 1))
 
 
 def get_state(profile_id: int, now: datetime | None = None) -> dict | None:
@@ -232,8 +232,11 @@ def run_refresh(profile_id: int, profile_text: str, answers: dict, cfg: dict, *,
         return DONE
     except Exception as exc:  # noqa: BLE001 - lo stato di errore deve arrivare alla UI
         logger.error("Profile %d preparation failed", profile_id, exc_info=True)
-        _write(profile_id, running=False, error=str(exc), stage="Aggiornamento non riuscito",
-               finished_at=datetime.now(timezone.utc))
+        try:
+            _write(profile_id, running=False, error=str(exc), stage="Aggiornamento non riuscito",
+                   finished_at=datetime.now(timezone.utc))
+        except OSError:
+            logger.warning("Could not persist error state for profile %d", profile_id, exc_info=True)
         return FAILED
 
 

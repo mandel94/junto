@@ -4,7 +4,7 @@
 
 ## Stato Attuale del Progetto
 
-- **Stato:** Sistema di verifica delle invarianti visive sul DOM (Livello 1 + Livello 2), alberatura `docs/` riorganizzata e Learnings Routing attivo (`2026-12-22`); Modalità Demo online (`JUNTO_DEMO_MODE=1`) pronta per il deploy su Modal (`modal_app.py` + `docs/deploy/DEPLOY_DEMO_MODAL.md`).
+- **Stato:** Restyling UI atomico **Aurora Glass (`aurora-glass` v1.0.0)** completato e certificato (`2026-12-23`) con architettura Design Vision Pack (`ui/themes/`), playbook riutilizzabile (`docs/playbooks/`), contratto simbolico `tokens.json == getComputedStyle()` (**33/33 PASS**), invarianti DOM L1 (**30/30 PASS**) e L2 (**20/20 PASS**); Modalità Demo online (`JUNTO_DEMO_MODE=1`) pronta per il deploy su Modal (`modal_app.py`).
 - **Servizi:**
   - PostgreSQL + `pgvector` via Docker (`docker-compose.yml`, porta `5433`, DB `junto`).
   - Ollama locale (`http://localhost:11434`, modello `qwen2.5`).
@@ -71,6 +71,14 @@
   - Bug reali individuati al primo run (`32` critici, `291` warning) e corretti in `ui/theme/css.py`: focus ring sovrapposto al testo sul combobox interno di `st.multiselect`/`st.selectbox`, focus ring tagliato su `st.text_input`/`st.text_area` e `st.tabs`, clipping verticale dei chip di `st.multiselect` su mobile (`390x844`) e troncamento precoce a `128 px`, più flex-shrinking (`min-width: 0; flex: 1 1 0%`) per non spingere `Clear all` fuori bordo nella sidebar stretta.
   - Introdotto il *Protocollo di Apprendimento Condizionale (Learnings Routing)* in `AGENTS.md` e popolate le prime 3 voci reali in `docs/learnings/ui-streamlit/` e `docs/learnings/testing-e2e/`.
   - Comandi di verifica: `.junto_venv\Scripts\python.exe tests/e2e_visual_components.py` (Livello 1: **30/30 PASS, 0 critici, 0 warning**), `.junto_venv\Scripts\python.exe tests/e2e_demo_audit.py` (Livello 2 passivo: **20/20 PASS, 0 critici, 0 warning**).
+- [x] **Restyling UI Atomico `aurora-glass` v1.0.0 & Playbook Visual-to-Token-to-Code (`2026-12-23`):**
+  - Consolidato il playbook riutilizzabile in `docs/playbooks/visual-to-token-to-code.md` (con `docs/playbooks/README.md` e routing in `AGENTS.md`) e archiviati i 4 mockup di riferimento PNG in `ui/themes/aurora-glass/references/`.
+  - Implementata architettura Design Vision Pack in `ui/themes/` (`registry.py`, `loader.py`, `aurora-glass/{manifest.json,tokens.json,overrides.css}`, fallback atomico `legacy-v1/`) e compilatore dinamico `ui/theme/loader.py` (`tokens.json` -> `:root` CSS + configurazione Plotly trasparente, override via `JUNTO_THEME` o `config/settings.yaml` `ui.theme: aurora-glass`, aggiornato `.streamlit/config.toml`).
+  - Riconfigurati i componenti UI su classi semantiche `aurora-glass` senza emoji pesanti (icone Material bundled `:material/...` e SVG inline `stroke="currentColor"`): `ui/widgets.py` (barra discreta a segmenti, KPI card 32px, header di pagina), `ui/app.py`, `ui/profile_gate.py` (avatar gradiente con ring e card allineate via `key="ag_card_*"`), `ui/components/job_card.py` (badge gradiente, metadata strip SVG, pulsanti puliti), `ui/pages/digest.py` (progress card a 10 segmenti), `ui/pages/stats.py` (card modello `14/30`, 4 KPI 32px, grafici Plotly trasparenti), `onboarding/wizard.py` (step card a 5 segmenti), `demo/ui.py`, `ui/pages/{bookmarked,history,profile,settings}.py`, `ui/splash.py`.
+  - Aggiunta certificazione deterministica dei token `tests/e2e_visual_tokens.py` (**33/33 PASS** su `getComputedStyle()` Desktop & Mobile), estesa `tests/test_theme.py`, aggiornati `tests/fixtures/component_catalog_app.py`, `tests/e2e_demo_audit.py` e `tests/e2e_uat_audit.py`.
+  - Verifiche: `pytest` (`225 passed`, 0 regressioni), `tests/e2e_visual_components.py` (**30/30 PASS**, 0 critici, 0 warning), `tests/e2e_visual_tokens.py` (**33/33 PASS**), `tests/e2e_demo_audit.py --strict-visual` (**20/20 PASS** invarianti L2, WCAG 10/10, 0 overflow, 0 em dash), switch atomico live verificato (`JUNTO_THEME=legacy-v1` -> `aurora-glass`, 0 eccezioni su Gate e Digest) + ispezione visiva di tutti gli screenshot Desktop (`1280x800`) e Mobile (`390x844`).
+  - Allineamento demo deploy: `ui/themes/` incluso integralmente nei container (`manifest.json`, `tokens.json`, `overrides.css`, `loader.py`, `registry.py`), escludendo i 4 PNG pesanti di `ui/themes/*/references/` (`4.09 MB`) in `modal_app.py` (`UI_IGNORE`) e `.dockerignore` (usato da `Dockerfile.demo`).
+  - Aggiunto apprendimento riutilizzabile in `docs/learnings/ui-streamlit/container-border-keys-and-gradient-wcag.md`.
 
 ## KPI Benchmark & UAT
 

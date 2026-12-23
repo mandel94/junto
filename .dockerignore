@@ -22,6 +22,7 @@ data/
 logs/
 artifacts/
 docs/
+ui/themes/*/references/
 tests/
 tools/
 utils/

@@ -122,3 +122,30 @@ def test_preempted_profile_resumes_right_after_the_priority_one(engine):
     prep_engine._requeue_preempted(2)
     assert prep_engine._read_queue()["queue"] == [5, 2, 7]
     assert refresh.get_state(2)["queued"] is True
+
+
+def test_queueing_stale_running_profile_clears_old_timer(engine):
+    """Un crash precedente lascia running=True e started_ts vecchio: accodarlo deve azzerarli."""
+    import json
+    from datetime import datetime, timedelta, timezone
+
+    refresh._write(
+        3,
+        running=True,
+        started_ts=time.time() - 6000 * 60,
+        phase="keypoints",
+        progress=0.25,
+        stage="Preparo i punti chiave",
+    )
+    path = refresh._state_path(3)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["heartbeat"] = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    prep_engine.request([3])
+    state = refresh.get_state(3)
+    assert state["running"] is False
+    assert state["queued"] is True
+    assert state["started_ts"] is None
+    assert state["started_at"] is None
+    assert refresh.estimate(state, time.time()) == (0.0, None)

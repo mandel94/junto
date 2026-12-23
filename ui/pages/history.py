@@ -16,7 +16,7 @@ from db.profiles import get_active_profile
 from demo.mode import is_demo_mode
 from demo.store import get_demo_store
 from ui.components.job_card import render_job_card
-from ui.widgets import render_empty_state
+from ui.widgets import render_empty_state, render_page_header
 
 
 PAGE_SIZE = 20
@@ -85,7 +85,7 @@ def _count_history(profile_id: int, rating_filter: list[int] | None, source_filt
 
 
 def run() -> None:
-    st.title("📚 Storico valutazioni")
+    render_page_header("Storico valutazioni", icon="history")
 
     col1, col2 = st.columns(2)
     with col1:
@@ -93,7 +93,7 @@ def run() -> None:
             "Filtra per voto",
             [1, 2, 3, 4, 5],
             default=[],
-            format_func=lambda r: {1: "😑 1", 2: "🤔 2", 3: "😶 3", 4: "👍 4", 5: "🔥 5"}[r],
+            format_func=lambda r: f"Voto {r}",
             placeholder="Tutti i voti",
             key="history_rating_filter",
         )
@@ -124,7 +124,7 @@ def run() -> None:
     if not jobs:
         has_filters = bool(rating_filter) or (source_filter != "Tutte")
         render_empty_state(
-            "📚",
+            "history",
             "Nessuna valutazione trovata",
             "Non ci sono annunci che corrispondono ai filtri selezionati."
             if has_filters
@@ -133,25 +133,23 @@ def run() -> None:
         _, col_btn, _ = st.columns([2, 2, 2])
         with col_btn:
             if has_filters:
-                if st.button("🔄 Azzera filtri", type="primary", width="stretch", key="history_reset_filters"):
+                if st.button("Azzera filtri", icon=":material/refresh:", type="primary", width="stretch", key="history_reset_filters"):
                     st.session_state["history_rating_filter"] = []
                     st.session_state["history_source_filter"] = "Tutte"
                     st.session_state["history_limit"] = PAGE_SIZE
                     st.rerun()
             else:
                 nav_pages = st.session_state.get("_nav_pages", {})
-                if "digest" in nav_pages and st.button("📋 Vai al Digest", type="primary", width="stretch", key="history_to_digest"):
+                if "digest" in nav_pages and st.button("Vai al Digest", icon=":material/article:", type="primary", width="stretch", key="history_to_digest"):
                     st.switch_page(nav_pages["digest"])
         return
-
-    RATING_EMOJI = {1: "😑", 2: "🤔", 3: "😶", 4: "👍", 5: "🔥"}
 
     for job in jobs:
         rating = job.get("rating")
         col_r, col_c = st.columns([1, 8])
         with col_r:
             if rating:
-                st.markdown(f"## {RATING_EMOJI.get(rating, '')} {rating}")
+                st.markdown(f'<div class="junto-history-rating">{rating}/5</div>', unsafe_allow_html=True)
         with col_c:
             rated_at = job.get("rated_at")
             if rated_at:

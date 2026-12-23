@@ -17,17 +17,17 @@ if str(_PROJECT_ROOT) not in sys.path:
 import streamlit as st
 
 from ui.theme.css import build_css
-from ui.widgets import multiselect
+from ui.widgets import multiselect, render_discrete_progress, render_kpi_card, render_page_header, svg_icon
 
 st.set_page_config(
     page_title="Junto - Catalogo Componenti UI",
-    page_icon="🔍",
+    page_icon=":material/search:",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
 st.html("<script>document.documentElement.lang = 'it';</script>", unsafe_allow_javascript=True)
-st.markdown(build_css("frosted_glass"), unsafe_allow_html=True)
+st.markdown(build_css("aurora-glass"), unsafe_allow_html=True)
 
 LONG_OPTIONS = [
     "Intelligenza Artificiale e Machine Learning",
@@ -49,7 +49,10 @@ ZONE_OPTIONS = [
 ]
 
 with st.sidebar:
-    st.markdown('<div class="junto-brand">🔍 Junto</div>', unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="junto-brand"><span class="junto-brand-icon">{svg_icon("search", size=20)}</span><span>Junto</span></div>',
+        unsafe_allow_html=True,
+    )
     st.caption("Catalogo isolato per la verifica visiva")
     st.divider()
     multiselect(
@@ -63,10 +66,12 @@ with st.sidebar:
         ["Affinità decrescente", "Più recenti", "Stipendio decrescente"],
         key="cat_sidebar_sb",
     )
-    st.button("🔁 Cambia profilo", width="stretch", key="cat_sidebar_btn")
+    st.button("Cambia profilo", icon=":material/swap_horiz:", width="stretch", key="cat_sidebar_btn")
 
-st.title("Catalogo componenti UI")
-st.caption("Stress test isolato dei widget con tema Light Frosted Glass.")
+render_page_header(
+    "Catalogo componenti UI",
+    subtitle="Stress test isolato dei widget con visione Aurora Glass.",
+)
 
 st.subheader("1. Multiselect negli stati critici")
 multiselect(
@@ -142,10 +147,19 @@ with b2:
 with b3:
     st.button("Rimanda", width="stretch", key="cat_btn_short")
 
-st.subheader("4. Progress bar, badge, expander e tab")
-with st.container(key="digest_progress_box"):
-    st.caption("Proposta 4 di 10 · 6 ancora da valutare")
-    st.progress(0.4, text="Avanzamento del digest")
+st.subheader("4. Progress bar, KPI, badge, expander e tab")
+render_discrete_progress(
+    title="Digest di oggi",
+    badge_text="Annuncio 4 di 10",
+    current=4,
+    total=10,
+    footnote="La percentuale indica quanto l'annuncio è affine al tuo profilo (da 0% a 100%).",
+)
+k1, k2 = st.columns(2)
+with k1:
+    render_kpi_card("Totale valutati", 14, icon="list")
+with k2:
+    render_kpi_card("Piaciuti (≥4)", 7, icon="flame")
 
 st.markdown(
     '<div>'

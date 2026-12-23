@@ -31,7 +31,7 @@ from ranking.selector import build_digest
 from ranking.scorer import get_scores_with_phase, score_to_match_pct
 from ui.components.job_card import render_job_card
 from ui.text import model_label
-from ui.widgets import render_empty_state
+from ui.widgets import render_discrete_progress, render_empty_state, render_page_header
 from ingestion.refresh import (
     PHASE_LABELS, estimate, get_state as refresh_state, is_running, should_refresh,
 )
@@ -501,7 +501,7 @@ def _wait_for_keypoints(job_id: int) -> None:
     if rows and rows[0].get("enriched_at"):
         st.rerun(scope="app")
     if is_pending(job_id):
-        st.caption("⏳ Preparo i punti chiave di questo annuncio: nel frattempo puoi leggere la descrizione.")
+        st.caption("Preparo i punti chiave di questo annuncio: nel frattempo puoi leggere la descrizione.")
 
 
 # ─── azioni: annulla / rimanda / salva ───────────────────────────────────────
@@ -568,7 +568,7 @@ def _handle_pending_actions(profile_id: int, session_id: int) -> None:
     if "pending_bookmark" in st.session_state:
         job_id = st.session_state.pop("pending_bookmark")
         _save_bookmark(job_id, session_id, profile_id)
-        st.toast("Salvato 🔖 (lo trovi nella pagina Salvati)")
+        st.toast("Annuncio salvato (lo trovi nella pagina Salvati)")
 
 
 def _advance_buffer() -> None:
@@ -585,7 +585,7 @@ def _render_refresh_header(profile_id, profile_text, onboarding_answers, cfg) ->
     is_active = bool(state and (state.get("running") or state.get("queued")) and engine_alive())
     col_title, col_btn = st.columns([4, 2], vertical_alignment="center")
     with col_title:
-        st.title("📋 Digest di oggi")
+        render_page_header("Digest di oggi", icon="document")
     min_hours = int(float(cfg.get("scraping", {}).get("min_refresh_interval_hours", 1)))
     help_text = (
         "Campiona un nuovo lotto di annunci affini dal catalogo dimostrativo."
@@ -594,7 +594,8 @@ def _render_refresh_header(profile_id, profile_text, onboarding_answers, cfg) ->
     )
     with col_btn:
         clicked = st.button(
-            "🔄 Ricerca in corso..." if is_active else "🔄 Cerca nuovi annunci",
+            "Ricerca in corso..." if is_active else "Cerca nuovi annunci",
+            icon=":material/refresh:",
             width="stretch",
             key="refresh_btn",
             disabled=is_active,
@@ -615,7 +616,7 @@ def _render_refresh_header(profile_id, profile_text, onboarding_answers, cfg) ->
 
 def _render_empty_state(message: str, profile_id: int, cfg: dict) -> None:
     render_empty_state(
-        "🔍",
+        "search",
         message,
         "Gli annunci che hai già valutato, salvato o rimandato di recente non ricompaiono.",
     )
@@ -624,7 +625,8 @@ def _render_empty_state(message: str, profile_id: int, cfg: dict) -> None:
     col_l, col_btn, col_r = st.columns([2, 2, 2])
     with col_btn:
         if st.button(
-            "🔄 Ricerca in corso..." if is_active else "🔄 Cerca nuovi annunci",
+            "Ricerca in corso..." if is_active else "Cerca nuovi annunci",
+            icon=":material/refresh:",
             type="primary",
             width="stretch",
             disabled=is_active,
@@ -636,7 +638,7 @@ def _render_empty_state(message: str, profile_id: int, cfg: dict) -> None:
 def run() -> None:
     profile = _get_profile()
     if not profile:
-        st.title("📋 Digest di oggi")
+        render_page_header("Digest di oggi", icon="document")
         st.warning("Nessun profilo selezionato. Scegline uno dalla sidebar.")
         return
 
@@ -699,14 +701,12 @@ def run() -> None:
 
     # ── sidebar: distribuzione voti di oggi ───────────────────────────────────
     with st.sidebar:
-        st.caption(f"Modello: **{model_label(model_phase)}**")
         if today_ratings:
             st.divider()
             st.caption("Voti dati oggi")
             for r in range(5, 0, -1):
                 cnt = today_ratings.get(r, 0)
-                label = {5: "🔥", 4: "👍", 3: "😶", 2: "🤔", 1: "😑"}.get(r, str(r))
-                st.caption(f"{label} × {cnt}")
+                st.caption(f"Voto {r} · {cnt}")
 
     # ── digest vuoto: nessun job da valutare ──────────────────────────────────
     if total == 0:
@@ -716,7 +716,7 @@ def run() -> None:
     # ── digest completato ─────────────────────────────────────────────────────
     if idx >= total:
         render_empty_state(
-            "🎉",
+            "check",
             f"Hai completato il digest di oggi ({total} annunci)",
             "Ottimo lavoro. Puoi cercare nuovi annunci oppure rivedere quelli che hai salvato.",
         )
@@ -725,7 +725,8 @@ def run() -> None:
             state = None if is_demo_mode() else refresh_state(profile_id)
             is_active = bool(state and (state.get("running") or state.get("queued")) and engine_alive())
             if st.button(
-                "🔄 Ricerca in corso..." if is_active else "🔄 Cerca altri annunci",
+                "Ricerca in corso..." if is_active else "Cerca altri annunci",
+                icon=":material/refresh:",
                 type="primary",
                 width="stretch",
                 disabled=is_active,
@@ -734,7 +735,12 @@ def run() -> None:
                 _handle_refresh_button(profile_id, cfg)
         with col_c:
             nav_pages = st.session_state.get("_nav_pages", {})
-            if "bookmarked" in nav_pages and st.button("🔖 Vai ai salvati", width="stretch", key="done_saved_btn"):
+            if "bookmarked" in nav_pages and st.button(
+                "Vai ai salvati",
+                icon=":material/bookmark_border:",
+                width="stretch",
+                key="done_saved_btn",
+            ):
                 st.switch_page(nav_pages["bookmarked"])
         ratings = _count_today_ratings(profile_id)
         if ratings:
@@ -743,19 +749,25 @@ def run() -> None:
             st.bar_chart(df.set_index("voto"))
         return
 
-    # ── contatore unico (solo nel main, non più duplicato in sidebar) ────────
-    with st.container(key="digest_progress_box"):
-        st.progress(idx / total, text=f"Annuncio {idx + 1} di {total} di questo digest")
-        st.caption(
-            "La percentuale indica quanto l'annuncio è affine al tuo profilo (da 0% a 100%)."
-        )
+    # ── contatore unico con barra discreta a segmenti (aurora-glass) ──────────
+    render_discrete_progress(
+        title="Digest di oggi",
+        badge_text=f"Annuncio {idx + 1} di {total}",
+        current=idx + 1,
+        total=total,
+        footnote="La percentuale indica quanto l'annuncio è affine al tuo profilo (da 0% a 100%).",
+    )
 
     if "last_action" in st.session_state:
-        last = st.session_state["last_action"]
         col_u, _ = st.columns([2, 5])
         with col_u:
-            if st.button("↶ Annulla l'ultimo voto", key="undo_btn", width="stretch",
-                         help="Riporta l'annuncio precedente nel digest e ripristina il voto precedente."):
+            if st.button(
+                "Annulla l'ultimo voto",
+                icon=":material/undo:",
+                key="undo_btn",
+                width="stretch",
+                help="Riporta l'annuncio precedente nel digest e ripristina il voto precedente.",
+            ):
                 st.session_state["pending_undo"] = True
                 st.rerun()
 

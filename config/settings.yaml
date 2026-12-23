@@ -63,7 +63,7 @@ enrichment:
   llm_enabled: true          # toggle LLM key-point extraction
 
 ui:
-  theme: frosted_glass     # frosted_glass | limonata | te_freddo, vedi ui/theme/tokens.py
+  theme: aurora-glass      # aurora-glass | legacy-v1 | frosted_glass | limonata | te_freddo
 
 freshness:
   # Un annuncio viene mostrato solo se è pubblicato da al più N giorni...

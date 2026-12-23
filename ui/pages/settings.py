@@ -12,7 +12,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from ui.widgets import multiselect
+from ui.widgets import multiselect, render_page_header
 
 _ROOT = Path(__file__).parent.parent.parent
 if str(_ROOT) not in sys.path:
@@ -252,8 +252,7 @@ def run() -> None:
         st.warning("Nessun profilo selezionato.")
         return
 
-    st.title("⚙️ Impostazioni")
-    st.caption(f"Profilo: {profile.name}")
+    render_page_header("Impostazioni", subtitle=f"Profilo: {profile.name}", icon="settings")
     _flash()
 
     tab_filters, tab_details, tab_name = st.tabs(["Filtri del digest", "Dati del profilo", "Nome"])

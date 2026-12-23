@@ -8,6 +8,7 @@ Genera il CSS del tema a partire dai token (ui/theme/tokens.py).
 import streamlit as st
 
 from app_config import load_settings
+from ui.theme.loader import build_vision_css, is_vision_pack, resolve_active_theme
 from ui.theme.tokens import SHARED, get_theme
 
 _FONTS_URL = (
@@ -72,6 +73,8 @@ def _glass_variables(theme_name: str | None, theme: dict) -> str:
 
 
 def build_css(theme_name: str | None) -> str:
+    if is_vision_pack(theme_name):
+        return build_vision_css(str(theme_name))
     theme = get_theme(theme_name)
     return f"""
 <style>
@@ -548,6 +551,6 @@ h1, h2, h3, .junto-card-title {{
 
 
 def inject_theme_css() -> None:
-    """Inietta il CSS del tema scelto in settings.yaml (ui.theme). Una volta per run."""
-    theme_name = load_settings().get("ui", {}).get("theme")
+    """Inietta il CSS del tema scelto (env JUNTO_THEME o settings.yaml ui.theme). Una volta per run."""
+    theme_name = resolve_active_theme()
     st.markdown(build_css(theme_name), unsafe_allow_html=True)

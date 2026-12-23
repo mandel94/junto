@@ -12,6 +12,7 @@ import heapq
 import json
 from pathlib import Path
 import random
+import re
 import sys
 import time
 from typing import Callable
@@ -135,7 +136,7 @@ def _ensure_at_gate(page: Page, base_url: str) -> None:
     if back_btn.count() > 0:
         back_btn.first.click()
         _wait_streamlit_settled(page, timeout_ms=10000)
-    switch_btn = page.get_by_role("button", name="🔁 Cambia profilo")
+    switch_btn = page.get_by_role("button", name="Cambia profilo")
     if switch_btn.count() > 0:
         switch_btn.first.click()
         _wait_streamlit_settled(page, timeout_ms=10000)
@@ -223,12 +224,12 @@ def run_p0_1(page: Page, base_url: str, ce: list[str], h5: list[str], visual_sin
 
     # Clic immediato su Cambia profilo (soglia rigorosa < 1500ms)
     def _switch():
-        btn = page.get_by_role("button", name="🔁 Cambia profilo")
+        btn = page.get_by_role("button", name="Cambia profilo")
         if btn.count() == 0 or not btn.first.is_visible():
             tog = page.locator('[data-testid="stSidebarCollapsedControl"] button')
             if tog.count() > 0:
                 tog.first.click()
-        page.get_by_role("button", name="🔁 Cambia profilo").first.click()
+        page.get_by_role("button", name="Cambia profilo").first.click()
         page.locator(".junto-gate-title").wait_for(timeout=5000)
 
     m2, e2 = _measure_action(page, fid, "Cambia profilo immediato", _switch, ce, h5, max_allowed_ms=SWITCH_MAX_MS)
@@ -253,7 +254,7 @@ def run_p0_2(page: Page, base_url: str, ce: list[str], h5: list[str], visual_sin
     page.get_by_role("button", name="Entra").first.click()
     _wait_streamlit_settled(page)
 
-    refresh_btn = page.get_by_role("button", name="🔄 Cerca nuovi annunci")
+    refresh_btn = page.get_by_role("button", name="Cerca nuovi annunci")
     if refresh_btn.count() > 0 and refresh_btn.first.is_enabled():
         m, e = _measure_action(page, fid, "Avvia Cerca nuovi annunci", lambda: refresh_btn.first.click(), ce, h5)
         ms.append(m); errs.extend(e)
@@ -268,7 +269,7 @@ def run_p0_2(page: Page, base_url: str, ce: list[str], h5: list[str], visual_sin
 
     m_sw, e_sw = _measure_action(
         page, fid, "Cambia profilo dopo navigazione rapida",
-        lambda: (page.get_by_role("button", name="🔁 Cambia profilo").first.click(),
+        lambda: (page.get_by_role("button", name="Cambia profilo").first.click(),
                  page.locator(".junto-gate-title").wait_for(timeout=5000)),
         ce, h5, max_allowed_ms=SWITCH_MAX_MS,
     )
@@ -288,15 +289,15 @@ def run_p0_3(page: Page, base_url: str, ce: list[str], h5: list[str], visual_sin
     if exp.count() > 0:
         m1, e1 = _measure_action(page, fid, "Espandi descrizione Digest", lambda: exp.first.click(), ce, h5)
         ms.append(m1); errs.extend(e1)
-        rate_btn = page.get_by_role("button", name="👍")
+        rate_btn = page.get_by_role("button", name=re.compile(r"\b4$"))
         if rate_btn.count() > 0:
             m2, e2 = _measure_action(page, fid, "Vota annuncio", lambda: rate_btn.first.click(), ce, h5)
             ms.append(m2); errs.extend(e2)
-            undo_btn = page.get_by_role("button", name="↶ Annulla l'ultimo voto")
+            undo_btn = page.get_by_role("button", name="Annulla l'ultimo voto")
             if undo_btn.count() > 0:
                 m3, e3 = _measure_action(page, fid, "Annulla voto", lambda: undo_btn.first.click(), ce, h5)
                 ms.append(m3); errs.extend(e3)
-        save_btn = page.get_by_role("button", name="🔖 Salva")
+        save_btn = page.get_by_role("button", name=re.compile(r"\bSalva$"))
         if save_btn.count() > 0:
             m4, e4 = _measure_action(page, fid, "Salva annuncio", lambda: save_btn.first.click(), ce, h5)
             ms.append(m4); errs.extend(e4)
@@ -412,7 +413,7 @@ def run_monkey_fuzzer(page: Page, base_url: str, ce: list[str], h5: list[str],
                     h5.clear()
                 elif choice == "switch":
                     _open_sidebar_if_needed(page)
-                    sw = page.get_by_role("button", name="🔁 Cambia profilo")
+                    sw = page.get_by_role("button", name="Cambia profilo")
                     if sw.count() > 0 and sw.first.is_visible():
                         sw.first.click()
                         _wait_streamlit_settled(page)
