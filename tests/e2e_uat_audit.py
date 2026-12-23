@@ -19,7 +19,13 @@ from typing import Callable
 from playwright.sync_api import Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from tests.visual_invariants import audit_visual_invariants
+
 ARTIFACTS_DIR = ROOT / "artifacts" / "uat"
+VISUAL_PASSIVE_DIR = ROOT / "artifacts" / "visual" / "uat_passive"
 DEFAULT_URL = "http://localhost:8520"
 
 WARN_MS = 1500.0
@@ -166,10 +172,47 @@ def _click_sidebar_nav(page: Page, label: str) -> None:
     nav_link.first.click(timeout=5000)
 
 
-def run_p0_1(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowResult:
+def _record_passive_visual(page: Page, sink: list[dict] | None, context_label: str) -> None:
+    """Sensore passivo Livello 2: traccia le invarianti visive sui checkpoint UAT senza alterare i flussi."""
+    if sink is None:
+        return
+    try:
+        res = audit_visual_invariants(
+            page,
+            context_label=context_label,
+            screenshot_dir=VISUAL_PASSIVE_DIR,
+            capture_screenshots=True,
+        )
+        sink.append(res.to_dict())
+    except Exception as exc:  # noqa: BLE001
+        sink.append(
+            {
+                "context": context_label,
+                "viewport": "",
+                "elements_checked": 0,
+                "critical_count": 0,
+                "warning_count": 1,
+                "anomalies": [
+                    {
+                        "rule_id": "SENSOR-ERROR",
+                        "severity": "warning",
+                        "selector": "document",
+                        "element_text": "",
+                        "viewport": "",
+                        "context": context_label,
+                        "details_px": {"error": str(exc)},
+                        "screenshot_path": None,
+                    }
+                ],
+            }
+        )
+
+
+def run_p0_1(page: Page, base_url: str, ce: list[str], h5: list[str], visual_sink: list[dict] | None = None) -> FlowResult:
     fid = "P0-1"
     ms, errs = [], []
     _ensure_at_gate(page, base_url)
+    _record_passive_visual(page, visual_sink, "P0-1/gate")
 
     m1, e1 = _measure_action(
         page, fid, "Entra in profilo 1",
@@ -203,7 +246,7 @@ def run_p0_1(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowRes
     return _summarize_flow(fid, "Interruzione stato: Entra -> Cambia profilo immediato -> Rientro", 25, ms, errs)
 
 
-def run_p0_2(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowResult:
+def run_p0_2(page: Page, base_url: str, ce: list[str], h5: list[str], visual_sink: list[dict] | None = None) -> FlowResult:
     fid = "P0-2"
     ms, errs = [], []
     _ensure_at_gate(page, base_url)
@@ -233,12 +276,13 @@ def run_p0_2(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowRes
     return _summarize_flow(fid, "Race condition: Refresh + navigazione rapida + Cambia profilo", 20, ms, errs)
 
 
-def run_p0_3(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowResult:
+def run_p0_3(page: Page, base_url: str, ce: list[str], h5: list[str], visual_sink: list[dict] | None = None) -> FlowResult:
     fid = "P0-3"
     ms, errs = [], []
     _ensure_at_gate(page, base_url)
     page.get_by_role("button", name="Entra").first.click()
     _wait_streamlit_settled(page)
+    _record_passive_visual(page, visual_sink, "P0-3/digest")
 
     exp = page.get_by_text("Leggi la descrizione")
     if exp.count() > 0:
@@ -265,7 +309,7 @@ def run_p0_3(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowRes
     return _summarize_flow(fid, "Flusso Core Digest: Espandi, Vota, Annulla, Salva", 20, ms, errs)
 
 
-def run_p0_4(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowResult:
+def run_p0_4(page: Page, base_url: str, ce: list[str], h5: list[str], visual_sink: list[dict] | None = None) -> FlowResult:
     fid = "P0-4"
     ms, errs = [], []
     _ensure_at_gate(page, base_url)
@@ -275,6 +319,7 @@ def run_p0_4(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowRes
     for lbl in ("Salvati", "Storico", "Impostazioni", "Statistiche"):
         m, e = _measure_action(page, fid, f"Apri {lbl}", lambda l=lbl: _click_sidebar_nav(page, l), ce, h5)
         ms.append(m); errs.extend(e)
+        _record_passive_visual(page, visual_sink, f"P0-4/{lbl.lower()}")
         if lbl == "Storico":
             more_btn = page.get_by_role("button", name="Mostra altre")
             if more_btn.count() > 0:
@@ -286,11 +331,12 @@ def run_p0_4(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowRes
                 if tab.count() > 0:
                     mt, et = _measure_action(page, fid, f"Tab {tab_name}", lambda t=tab: t.first.click(), ce, h5)
                     ms.append(mt); errs.extend(et)
+                    _record_passive_visual(page, visual_sink, f"P0-4/impostazioni_{tab_name.lower().replace(' ', '_')}")
 
     return _summarize_flow(fid, "Persistenza & Navigazione: Salvati, Storico, Impostazioni, Statistiche", 16, ms, errs)
 
 
-def run_p0_5(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowResult:
+def run_p0_5(page: Page, base_url: str, ce: list[str], h5: list[str], visual_sink: list[dict] | None = None) -> FlowResult:
     fid = "P0-5"
     ms, errs = [], []
     _ensure_at_gate(page, base_url)
@@ -305,6 +351,7 @@ def run_p0_5(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowRes
         ce, h5, max_allowed_ms=6000.0,
     )
     ms.append(m1); errs.extend(e1)
+    _record_passive_visual(page, visual_sink, "P0-5/wizard")
 
     back_btn = page.get_by_role("button", name="← Torna alla selezione profilo")
     if back_btn.count() > 0:
@@ -419,6 +466,7 @@ def _summarize_flow(fid: str, name: str, crit: int, ms: list[ActionMeasurement],
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--url", default=DEFAULT_URL)
+    parser.add_argument("--strict-visual", action="store_true", help="Rende bloccanti anche le violazioni critiche dei sensori visivi passivi")
     args = parser.parse_args()
 
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -435,6 +483,7 @@ def main() -> int:
         heapq.heappush(pq, (-crit, fid))
 
     results: list[FlowResult] = []
+    visual_checkpoints: list[dict] = []
     console_errors: list[str] = []
     http_5xx: list[str] = []
 
@@ -448,7 +497,7 @@ def main() -> int:
 
         while pq:
             _, fid = heapq.heappop(pq)
-            res = runners[fid](page, args.url, console_errors, http_5xx)
+            res = runners[fid](page, args.url, console_errors, http_5xx, visual_sink=visual_checkpoints)
             results.append(res)
             print(f"[{res.status}] {res.id} (crit={res.criticality_index}) avg={res.avg_ms}ms max={res.max_ms}ms")
 
@@ -456,15 +505,32 @@ def main() -> int:
         print(f"[MONKEY] {monkey['actions_executed']} actions | avg={monkey['avg_ms']}ms | max={monkey['max_ms']}ms | failures={len(monkey['failures'])}")
         browser.close()
 
+    visual_critical = sum(c["critical_count"] for c in visual_checkpoints)
+    visual_warning = sum(c["warning_count"] for c in visual_checkpoints)
+    visual_summary = {
+        "checkpoints_total": len(visual_checkpoints),
+        "critical_count": visual_critical,
+        "warning_count": visual_warning,
+        "status": "PASS" if visual_critical == 0 else "FAIL",
+        "checkpoints": visual_checkpoints,
+    }
+    print(
+        f"[VISUAL-PASSIVE] status={visual_summary['status']} checkpoints={visual_summary['checkpoints_total']} "
+        f"critical={visual_critical} warning={visual_warning}"
+    )
+
     report = {
         "url": args.url,
         "flows": [asdict(r) for r in results],
+        "visual_invariants": visual_summary,
         "monkey": monkey,
     }
     out_path = ARTIFACTS_DIR / "uat_results.json"
     out_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 
     any_fail = any(r.status == "FAIL" for r in results) or len(monkey["failures"]) > 0
+    if args.strict_visual and visual_critical > 0:
+        any_fail = True
     return 1 if any_fail else 0
 
 

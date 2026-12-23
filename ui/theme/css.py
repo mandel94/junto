@@ -126,6 +126,68 @@ h1, h2, h3, .junto-card-title {{
   outline-offset: 2px;
 }}
 
+/* ── widget BaseWeb (multiselect, selectbox, input, textarea, tab) ── */
+/* Sposta il focus ring dal combobox/input interno al contenitore esterno BaseWeb,
+   evitando riquadri sovrapposti al testo o tagliati da overflow:hidden. */
+[data-baseweb="select"] input:focus-visible,
+[data-baseweb="input"] input:focus-visible,
+[data-baseweb="base-input"] input:focus-visible,
+[data-baseweb="textarea"] textarea:focus-visible,
+[data-baseweb="base-input"] textarea:focus-visible {{
+  outline: none !important;
+  outline-offset: 0 !important;
+}}
+[data-baseweb="select"]:has(:focus-visible) > div,
+[data-baseweb="input"]:has(:focus-visible),
+[data-baseweb="textarea"]:has(:focus-visible) {{
+  outline: 2px solid var(--focus) !important;
+  outline-offset: 2px !important;
+}}
+[data-testid="stMultiSelect"] [data-baseweb="select"],
+[data-testid="stSelectbox"] [data-baseweb="select"],
+[data-testid="stTextInput"] [data-baseweb="input"],
+[data-testid="stNumberInput"] [data-baseweb="input"],
+[data-testid="stTextArea"] [data-baseweb="textarea"] {{
+  overflow: visible !important;
+}}
+/* Multiselect: crescita verticale naturale senza tagliare chip a meta' e senza troncamento precoce a 128px */
+[data-testid="stMultiSelect"] [data-baseweb="select"] > div {{
+  max-height: none !important;
+  height: auto !important;
+}}
+[data-testid="stMultiSelect"] [data-baseweb="select"] > div > div:first-child {{
+  max-height: none !important;
+  min-width: 0 !important;
+  flex: 1 1 0% !important;
+  overflow: hidden !important;
+  flex-wrap: wrap !important;
+  row-gap: 4px !important;
+  column-gap: 4px !important;
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+}}
+[data-testid="stMultiSelect"] [data-baseweb="tag"] {{
+  max-width: 100% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+}}
+[data-testid="stMultiSelect"] [data-baseweb="tag"] span[title] {{
+  max-width: 100% !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}}
+/* Tab: spazio sufficiente nel tab-list per non tagliare il focus ring da tastiera */
+[data-testid="stTabs"] [data-baseweb="tab-list"] {{
+  padding: 4px 4px 2px 4px !important;
+  gap: var(--space-3) !important;
+}}
+[data-testid="stTabs"] [data-testid="stTab"]:focus-visible {{
+  outline: 2px solid var(--focus) !important;
+  outline-offset: 1px !important;
+  border-radius: var(--radius-sm) !important;
+}}
+
 /* ── progress bar e box contatore digest ─────────────── */
 .st-key-digest_progress_box {{
   background: var(--glass-bg);

@@ -9,18 +9,42 @@ Non precaricare l'intera codebase o `docs/` a inizio sessione. Leggi solo i file
 | **Avvio nuova sessione** | [PROGRESS.md](PROGRESS.md) (una sola volta all'inizio, aggiornare a fine sessione/blocco) |
 | **Ingestione, scraping, embedding, LLM** | `ingestion/refresh.py`, `ingestion/scraper.py`, `ingestion/embedder.py`, `ingestion/prep_engine.py`, `enrichment/extractor.py`, `config/settings.yaml` |
 | **Ranking, filtri, freshness** | `ranking/scorer.py`, `ranking/filters.py`, `ranking/freshness.py`, `ranking/selector.py`, `ranking/rocchio.py`, `ranking/trainer.py` |
-| **UI, temi, CSS, layout, copy, componenti** | [docs/UI_GUIDELINES.md](docs/UI_GUIDELINES.md) (lettura obbligatoria), sezione *Writing Style* sotto, `ui/app.py`, `ui/text.py`, `ui/components/job_card.py`, `ui/pages/*.py`, `ui/theme/` |
+| **UI, temi, CSS, layout, copy, componenti, audit visivi** | [docs/guidelines/UI_GUIDELINES.md](docs/guidelines/UI_GUIDELINES.md) (obbligatorio), [docs/testing/VISUAL_INVARIANTS_METHODOLOGY.md](docs/testing/VISUAL_INVARIANTS_METHODOLOGY.md) (obbligatorio), sezione *Writing Style* sotto, `ui/app.py`, `ui/text.py`, `ui/components/job_card.py`, `ui/pages/*.py`, `ui/theme/` |
 | **Database, profili, migrazioni** | `db/schema.sql`, `db/migrations/`, `db/connection.py`, `db/profiles.py` |
-| **Modalità Demo online (`JUNTO_DEMO_MODE=1`)** | `demo/mode.py`, `demo/store.py`, `demo/synthesizer.py`, `demo/ui.py`, `tools/export_demo_data.py`, `demo_data/snapshot.json`, `requirements-demo.txt`, `Dockerfile.demo`, `.dockerignore`, `.github/workflows/keep-demo-awake.yml`, [docs/DEPLOY_DEMO_HF.md](docs/DEPLOY_DEMO_HF.md) |
-| **Test, preflight, setup** | `tests/`, `tools/preflight.py`, `Makefile`, `docker-compose.yml` |
+| **Modalità Demo online (`JUNTO_DEMO_MODE=1`)** | `modal_app.py`, `demo/mode.py`, `demo/store.py`, `demo/synthesizer.py`, `demo/ui.py`, `tools/export_demo_data.py`, `demo_data/snapshot.json`, `requirements-demo.txt`, [docs/deploy/DEPLOY_DEMO_MODAL.md](docs/deploy/DEPLOY_DEMO_MODAL.md), fallback Docker: `Dockerfile.demo`, `.dockerignore`, [docs/deploy/DEPLOY_DEMO_HF.md](docs/deploy/DEPLOY_DEMO_HF.md) |
+| **Test, preflight, setup** | `tests/`, `tests/visual_invariants.py`, [docs/testing/VISUAL_INVARIANTS_METHODOLOGY.md](docs/testing/VISUAL_INVARIANTS_METHODOLOGY.md), `tools/preflight.py`, `Makefile`, `docker-compose.yml` |
 | **Analisi codebase completa** | `docs/complete_codebase_analysis.md` (solo se serve una panoramica storica; il codice sorgente fa sempre fede) |
+
+## Protocollo di Apprendimento Condizionale (Learnings Routing)
+
+La base di conoscenza incrementale vive in [docs/learnings/](docs/learnings/README.md) ed è isolata per dominio. Applica sempre queste due fasi attorno a ogni task:
+
+### 1. In ingresso (Pre-Task: lettura mirata)
+
+In base ai file toccati dal task, leggi **solo** la sottocartella corrispondente di `docs/learnings/` (non caricare cartelle irrilevanti per risparmiare token):
+
+| File / Area toccata dal task | Cartella da leggere prima di iniziare |
+|---|---|
+| `ui/`, `ui/theme/`, `onboarding/`, CSS, layout, copy | `docs/learnings/ui-streamlit/` |
+| `tests/e2e_*`, `tests/visual_invariants.py`, `tests/fixtures/` | `docs/learnings/testing-e2e/` |
+| `ranking/`, `config/settings.yaml` (sezioni `digest`/`rocchio`/`lgbm`) | `docs/learnings/ranking-ml/` |
+| `ingestion/`, `enrichment/`, `db/`, `demo/`, `tools/export_demo_data.py` | `docs/learnings/ingestion-db/` |
+| `modal_app.py`, `Dockerfile.demo`, `requirements*.txt`, `docker-compose.yml`, CI | `docs/learnings/deploy-infra/` |
+
+### 2. In uscita (Post-Task: scrittura condizionale)
+
+Al termine del task, **se e solo se** è emerso un apprendimento riutilizzabile (un bug non ovvio, una peculiarità di Streamlit/BaseWeb/Playwright/Modal, un falso positivo risolto o una regola che aumenta la riproducibilità):
+
+1. Controlla prima se esiste già una voce sullo stesso pattern nella cartella di destinazione e **consolidala/raffinala** invece di creare duplicati.
+2. Segui rigorosamente il formato compatto a 5 campi definito in [docs/learnings/README.md](docs/learnings/README.md): *Contesto / Trigger*, *Sintomo osservato*, *Causa radice*, *Regola operativa / Fix riutilizzabile*, *Verifica automatica collegata*.
+3. **Regola anti-rumore (Economie di apprendimento):** non copiare mai log di sessione o cronologie di lavoro in `docs/learnings/` (quelli restano in `PROGRESS.md`). Se il task non ha rivelato nuovi pattern riutilizzabili, non scrivere nulla in `docs/learnings/`.
 
 ## Writing Style (always apply)
 
 - **Never use em dashes** (the long dash character) anywhere: UI text, code comments, docstrings, docs, commit messages, replies. Use a comma, a colon, parentheses, a period or a plain hyphen instead. (En dashes in numeric ranges such as `2–5` are fine.)
 - UI text is in Italian and written for the end user: no technical jargon (no "embedding", "AI locale", "LLM", "motore", "ranking", "rating", "Rocchio", "LightGBM", "feedback" in messages the user sees). Say what is happening and how long it will take.
 - Any wait longer than a few seconds shows a progress bar with elapsed time, not a bare spinner.
-- **Quality Gate UI/UX:** Nessun task UI può essere considerato completato senza aver superato la Quality Gate in [docs/UI_GUIDELINES.md](docs/UI_GUIDELINES.md) tramite verifica visiva ed E2E nel browser.
+- **Quality Gate UI/UX:** Nessun task UI può essere considerato completato senza aver superato la Quality Gate in [docs/guidelines/UI_GUIDELINES.md](docs/guidelines/UI_GUIDELINES.md) e la verifica delle invarianti visive ([docs/testing/VISUAL_INVARIANTS_METHODOLOGY.md](docs/testing/VISUAL_INVARIANTS_METHODOLOGY.md)) tramite verifica visiva ed E2E nel browser.
 
 ## Critical Setup & Prerequisites
 
@@ -36,8 +60,12 @@ Non precaricare l'intera codebase o `docs/` a inizio sessione. Leggi solo i file
 | Preflight check | `.junto_venv\Scripts\python.exe tools/preflight.py 8520` |
 | Start UI | `.junto_venv\Scripts\python.exe -m streamlit run ui/app.py --server.port 8520` |
 | Start UI (Demo Mode) | `$env:JUNTO_DEMO_MODE='1'; .junto_venv\Scripts\python.exe -m streamlit run ui/app.py --server.port 8520` |
+| Serve Demo (Modal dev) | `.junto_venv\Scripts\modal.exe serve modal_app.py` |
+| Deploy Demo (Modal) | `.junto_venv\Scripts\modal.exe deploy modal_app.py` |
 | Export demo snapshot | `.junto_venv\Scripts\python.exe tools/export_demo_data.py` |
-| Run tests | `.junto_venv\Scripts\pytest.exe -q` |
+| Run unit tests | `.junto_venv\Scripts\pytest.exe --ignore=tests/e2e_uat_audit.py --ignore=tests/e2e_demo_audit.py --ignore=tests/e2e_visual_components.py -q` |
+| Visual invariants (L1) | `.junto_venv\Scripts\python.exe tests/e2e_visual_components.py` |
+| Demo E2E + visual (L2) | `.junto_venv\Scripts\python.exe tests/e2e_demo_audit.py` |
 | One-time ingestion | `bash cron/daily_ingestion.sh` (from project root) |
 | Manual retrain | `bash cron/weekly_retrain.sh` (from project root) |
 

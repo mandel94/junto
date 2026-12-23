@@ -54,4 +54,4 @@ L'applicazione è stata modellata come **Grafo Diretto degli Stati UI** (`GATE`,
 ## 4. Verdetto Finale UAT
 
 - **Quality Gate Funzionale & Performance:** **APPROVATO CON RISERVA MINORE** (tutti i flussi critici P0 privi di crash e con cambio profilo < 1.5s; unico `WARNING` sulla latenza a freddo del primo `Entra` su profilo non in cache: `4601.7 ms`).
-- **Quality Gate UI/UX & WCAG AA ([docs/UI_GUIDELINES.md](file:///c:/Users/manuel.deluzi/OneDrive%20-%20Havas/Projects/personali/junto/docs/UI_GUIDELINES.md)):** **CONFORME** (contrasto >= 4.5:1 verificato da `tests/test_theme.py`, copy 100% italiano privo di gergo tecnico e di em dash, sidebar nascosta sul Profile Gate).
+- **Quality Gate UI/UX & WCAG AA ([docs/guidelines/UI_GUIDELINES.md](file:///c:/Users/manuel.deluzi/OneDrive%20-%20Havas/Projects/personali/junto/docs/guidelines/UI_GUIDELINES.md)):** **CONFORME** (contrasto >= 4.5:1 verificato da `tests/test_theme.py`, copy 100% italiano privo di gergo tecnico e di em dash, sidebar nascosta sul Profile Gate).

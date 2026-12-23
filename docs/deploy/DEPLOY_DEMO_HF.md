@@ -77,7 +77,7 @@ Al termine della build (pochi minuti la prima volta, perché `Dockerfile.demo` s
 
 ## 3. Attivare il Keep-Alive automatico su GitHub
 
-Gli Space gratuiti di Hugging Face vanno in sleep dopo 48 ore di inattività. Il workflow [keep-demo-awake.yml](../.github/workflows/keep-demo-awake.yml) invia automaticamente una richiesta HTTP GET **una volta al giorno alle 07:00 UTC**.
+Gli Space gratuiti di Hugging Face vanno in sleep dopo 48 ore di inattività. Un workflow opzionale di keep-alive può inviare automaticamente una richiesta HTTP GET **una volta al giorno alle 07:00 UTC**.
 
 1. Su GitHub, apri il repository e vai in **Settings -> Secrets and variables -> Actions**.
 2. Apri la scheda **Variables** (oppure **Secrets**) e clicca **New repository variable**.

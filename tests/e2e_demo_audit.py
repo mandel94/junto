@@ -26,7 +26,13 @@ from typing import Callable
 from playwright.sync_api import Browser, BrowserContext, Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from tests.visual_invariants import audit_visual_invariants
+
 ARTIFACTS_DIR = ROOT / "artifacts" / "uat"
+VISUAL_PASSIVE_DIR = ROOT / "artifacts" / "visual" / "demo_passive"
 DEFAULT_URL = "http://localhost:8520"
 
 WARN_MS = 1500.0
@@ -391,6 +397,46 @@ def _wait_digest_ready(page: Page, expected_prefix: str = "Annuncio ", timeout_m
     _wait_streamlit_settled(page, timeout_ms=timeout_ms)
 
 
+def _record_passive_visual(
+    page: Page,
+    sink: list[dict] | None,
+    context_label: str,
+) -> None:
+    """Sensore passivo Livello 2: esegue le invarianti visive senza alterare i tempi dei flussi."""
+    if sink is None:
+        return
+    try:
+        res = audit_visual_invariants(
+            page,
+            context_label=context_label,
+            screenshot_dir=VISUAL_PASSIVE_DIR,
+            capture_screenshots=True,
+        )
+        sink.append(res.to_dict())
+    except Exception as exc:  # noqa: BLE001
+        sink.append(
+            {
+                "context": context_label,
+                "viewport": "",
+                "elements_checked": 0,
+                "critical_count": 0,
+                "warning_count": 1,
+                "anomalies": [
+                    {
+                        "rule_id": "SENSOR-ERROR",
+                        "severity": "warning",
+                        "selector": "document",
+                        "element_text": "",
+                        "viewport": "",
+                        "context": context_label,
+                        "details_px": {"error": str(exc)},
+                        "screenshot_path": None,
+                    }
+                ],
+            }
+        )
+
+
 def _summarize_flow(fid: str, name: str, crit: int, ms: list[ActionMeasurement], errs: list[str]) -> FlowResult:
     times = [m.response_time_ms for m in ms]
     status = "PASS"
@@ -412,7 +458,13 @@ def _summarize_flow(fid: str, name: str, crit: int, ms: list[ActionMeasurement],
 
 # ─── Flussi D0-1 .. D0-7 ──────────────────────────────────────────────────────
 
-def run_d0_1(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowResult:
+def run_d0_1(
+    page: Page,
+    base_url: str,
+    ce: list[str],
+    h5: list[str],
+    visual_sink: list[dict] | None = None,
+) -> FlowResult:
     """D0-1: Gate Demo (banner, sidebar nascosta) -> Entra -> Cambia profilo immediato -> Rientra."""
     fid = "D0-1"
     ms, errs = [], []
@@ -432,6 +484,7 @@ def run_d0_1(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowRes
 
     m0, e0 = _measure_action(page, fid, "Verifica Gate Demo & sidebar nascosta", _verify_gate, ce, h5, note="Banner Demo ok, sidebar nascosta")
     ms.append(m0); errs.extend(e0)
+    _record_passive_visual(page, visual_sink, "D0-1/desktop_gate")
 
     m1, e1 = _measure_action(
         page, fid, "Entra in profilo 1",
@@ -638,7 +691,13 @@ def run_d0_3(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowRes
     return _summarize_flow(fid, "Core Digest: Espandi, Vota, Annulla, Salva, Rimanda, Cerca nuovi annunci", 20, ms, errs)
 
 
-def run_d0_4(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowResult:
+def run_d0_4(
+    page: Page,
+    base_url: str,
+    ce: list[str],
+    h5: list[str],
+    visual_sink: list[dict] | None = None,
+) -> FlowResult:
     """D0-4: Onboarding Wizard libero + avvisi trasparenza Demo vs Produzione + sintesi deterministica."""
     fid = "D0-4"
     ms, errs = [], []
@@ -651,6 +710,7 @@ def run_d0_4(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowRes
 
     m1, e1 = _measure_action(page, fid, "Apri Wizard + verifica avviso catalogo ristretto", _open_wizard, ce, h5, max_allowed_ms=6000.0)
     ms.append(m1); errs.extend(e1)
+    _record_passive_visual(page, visual_sink, "D0-4/wizard_step_a")
 
     def _step_a():
         inputs = page.locator('[data-testid="stTextInput"] input')
@@ -731,7 +791,13 @@ def run_d0_4(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowRes
     return _summarize_flow(fid, "Onboarding Wizard libero, avvisi trasparenza e sintesi deterministica", 20, ms, errs)
 
 
-def run_d0_5(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowResult:
+def run_d0_5(
+    page: Page,
+    base_url: str,
+    ce: list[str],
+    h5: list[str],
+    visual_sink: list[dict] | None = None,
+) -> FlowResult:
     """D0-5: Navigazione completa (Salvati, Storico + pag, Impostazioni 3 tab, Statistiche, Profilo)."""
     fid = "D0-5"
     ms, errs = [], []
@@ -754,6 +820,7 @@ def run_d0_5(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowRes
 
         m, e = _measure_action(page, fid, f"Apri {lbl}", _nav_and_wait, ce, h5)
         ms.append(m); errs.extend(e)
+        _record_passive_visual(page, visual_sink, f"D0-5/{lbl.lower()}")
         if lbl == "Storico":
             more_btn = page.get_by_role("button", name="Mostra altre")
             if more_btn.count() > 0:
@@ -765,6 +832,7 @@ def run_d0_5(page: Page, base_url: str, ce: list[str], h5: list[str]) -> FlowRes
                 if tab.count() > 0:
                     mt, et = _measure_action(page, fid, f"Tab {tab_name}", lambda t=tab: t.first.click(), ce, h5)
                     ms.append(mt); errs.extend(et)
+                    _record_passive_visual(page, visual_sink, f"D0-5/impostazioni_{tab_name.lower().replace(' ', '_')}")
         elif lbl == "Profilo":
             def _check_profile_notice():
                 assert page.get_by_text("DEMO VS PRODUZIONE").count() > 0, "Avviso DEMO VS PRODUZIONE assente in Profilo"
@@ -916,7 +984,13 @@ _WCAG_AND_OVERFLOW_JS = """
 """
 
 
-def run_d0_7(page: Page, base_url: str, ce: list[str], h5: list[str]) -> tuple[FlowResult, list[dict]]:
+def run_d0_7(
+    page: Page,
+    base_url: str,
+    ce: list[str],
+    h5: list[str],
+    visual_sink: list[dict] | None = None,
+) -> tuple[FlowResult, list[dict]]:
     """D0-7: Audit WCAG 2.1 AA, overflow orizzontale e copy hygiene su 1280x800 e 390x844."""
     fid = "D0-7"
     ms, errs = [], []
@@ -964,6 +1038,7 @@ def run_d0_7(page: Page, base_url: str, ce: list[str], h5: list[str]) -> tuple[F
 
             m, e = _measure_action(page, fid, f"Audit {vp_name} / {label}", _run_check, ce, h5, max_allowed_ms=8000.0)
             ms.append(m); errs.extend(e)
+            _record_passive_visual(page, visual_sink, f"D0-7/{vp_name.lower().replace(' ', '_')}/{label.lower()}")
 
     page.set_viewport_size(DESKTOP_VP)
     return _summarize_flow(fid, "Audit WCAG 2.1 AA, overflow e copy hygiene (1280x800 & 390x844)", 12, ms, errs), audit_rows
@@ -1072,6 +1147,7 @@ def main() -> int:
     parser.add_argument("--url", default=DEFAULT_URL)
     parser.add_argument("--sequences", type=int, default=12)
     parser.add_argument("--actions", type=int, default=8)
+    parser.add_argument("--strict-visual", action="store_true", help="Rende bloccanti anche le violazioni critiche dei sensori visivi passivi")
     args = parser.parse_args()
 
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -1083,6 +1159,7 @@ def main() -> int:
     results: list[FlowResult] = []
     isolation_details: dict = {}
     wcag_rows: list[dict] = []
+    visual_checkpoints: list[dict] = []
     console_errors: list[str] = []
     http_5xx: list[str] = []
 
@@ -1099,19 +1176,19 @@ def main() -> int:
             print(f"[START] {fid}", flush=True)
             try:
                 if fid == "D0-1":
-                    res = run_d0_1(page, args.url, console_errors, http_5xx)
+                    res = run_d0_1(page, args.url, console_errors, http_5xx, visual_sink=visual_checkpoints)
                 elif fid == "D0-2":
                     res, isolation_details = run_d0_2(browser, args.url)
                 elif fid == "D0-3":
                     res = run_d0_3(page, args.url, console_errors, http_5xx)
                 elif fid == "D0-4":
-                    res = run_d0_4(page, args.url, console_errors, http_5xx)
+                    res = run_d0_4(page, args.url, console_errors, http_5xx, visual_sink=visual_checkpoints)
                 elif fid == "D0-5":
-                    res = run_d0_5(page, args.url, console_errors, http_5xx)
+                    res = run_d0_5(page, args.url, console_errors, http_5xx, visual_sink=visual_checkpoints)
                 elif fid == "D0-6":
                     res = run_d0_6(page, args.url, console_errors, http_5xx)
                 elif fid == "D0-7":
-                    res, wcag_rows = run_d0_7(page, args.url, console_errors, http_5xx)
+                    res, wcag_rows = run_d0_7(page, args.url, console_errors, http_5xx, visual_sink=visual_checkpoints)
                 else:
                     raise ValueError(f"Flusso sconosciuto: {fid}")
             except Exception as exc:  # noqa: BLE001
@@ -1133,18 +1210,36 @@ def main() -> int:
             print(f"    -> {fail_msg}", flush=True)
         browser.close()
 
+    visual_critical = sum(c["critical_count"] for c in visual_checkpoints)
+    visual_warning = sum(c["warning_count"] for c in visual_checkpoints)
+    visual_summary = {
+        "checkpoints_total": len(visual_checkpoints),
+        "critical_count": visual_critical,
+        "warning_count": visual_warning,
+        "status": "PASS" if visual_critical == 0 else "FAIL",
+        "checkpoints": visual_checkpoints,
+    }
+    print(
+        f"[VISUAL-PASSIVE] status={visual_summary['status']} checkpoints={visual_summary['checkpoints_total']} "
+        f"critical={visual_critical} warning={visual_warning}",
+        flush=True,
+    )
+
     report = {
         "mode": "demo",
         "url": args.url,
         "flows": [asdict(r) for r in results],
         "isolation": isolation_details,
         "wcag_overflow": wcag_rows,
+        "visual_invariants": visual_summary,
         "monkey": monkey,
     }
     out_path = ARTIFACTS_DIR / "demo_uat_results.json"
     out_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 
     any_fail = any(r.status == "FAIL" for r in results) or len(monkey["failures"]) > 0
+    if args.strict_visual and visual_critical > 0:
+        any_fail = True
     return 1 if any_fail else 0
 
 

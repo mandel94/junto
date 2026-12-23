@@ -4,7 +4,7 @@
 
 ## Stato Attuale del Progetto
 
-- **Stato:** Modalità Demo online (`JUNTO_DEMO_MODE=1`) Step 1, Step 2 e Step 3 (Docker HF Spaces + keep-alive) completati (`2026-12-21`).
+- **Stato:** Sistema di verifica delle invarianti visive sul DOM (Livello 1 + Livello 2), alberatura `docs/` riorganizzata e Learnings Routing attivo (`2026-12-22`); Modalità Demo online (`JUNTO_DEMO_MODE=1`) pronta per il deploy su Modal (`modal_app.py` + `docs/deploy/DEPLOY_DEMO_MODAL.md`).
 - **Servizi:**
   - PostgreSQL + `pgvector` via Docker (`docker-compose.yml`, porta `5433`, DB `junto`).
   - Ollama locale (`http://localhost:11434`, modello `qwen2.5`).
@@ -23,7 +23,7 @@
   - Fix KPI `stMetricValue > div` in `ui/theme/css.py`, `category_orders` date e singolare `1 annuncio` in `ui/pages/stats.py`.
 - [x] **Audit Playwright a Grafo Pesato + Certificato UAT:**
   - Creato `tests/e2e_uat_audit.py` (5 flussi P0 + Monkey Fuzzer da 120 azioni).
-  - Generato `docs/UAT_CERTIFICATE.md` (switch profilo `950-1235 ms`, 0 crash Streamlit, 0 errori HTTP 5xx).
+  - Generato `docs/testing/UAT_CERTIFICATE.md` (switch profilo `950-1235 ms`, 0 crash Streamlit, 0 errori HTTP 5xx).
 - [x] **Sintesi profilo dinamica (`2026-12-17`):**
   - Rigenerazione automatica in background di `user_profile.profile_text` ogni `profile_text_refresh_every_n_votes: 10` nuovi voti (`ranking/rocchio.py`, `db/profiles.py`, `ui/pages/digest.py`).
   - Nota informativa aggiunta in `ui/pages/profile.py`; lasciata invariata `ranking/freshness.py`.
@@ -47,13 +47,30 @@
 - [x] **Audit Playwright Demo & Certificato UAT Demo (`2026-12-21`):**
   - Creato `tests/e2e_demo_audit.py` (`D0-1`..`D0-7` + Monkey Fuzzer 96 azioni Desktop/Mobile) lasciando intatto `tests/e2e_uat_audit.py`.
   - Eseguito su Streamlit demo isolato (`JUNTO_DEMO_MODE=1`, porta `8520`, senza `tools/preflight.py`, PostgreSQL né Ollama).
-  - Generati `artifacts/uat/demo_uat_results.json` e `docs/UAT_DEMO_CERTIFICATE.md` (`isolated: true`, WCAG 10/10 >= `5.17:1`, `0 px` overflow, `0` em dash, `0` `stException`, `0` HTTP `5xx`).
+  - Generati `artifacts/uat/demo_uat_results.json` e `docs/testing/UAT_DEMO_CERTIFICATE.md` (`isolated: true`, WCAG 10/10 >= `5.17:1`, `0 px` overflow, `0` em dash, `0` `stException`, `0` HTTP `5xx`).
 - [x] **Modalità Demo online (`JUNTO_DEMO_MODE=1`) - Step 3 (Docker HF Spaces & Keep-Alive) (`2026-12-21`):**
   - Creato `requirements-demo.txt` con sole dipendenze demo (`streamlit`, `plotly`, `numpy`, `pandas`, `torch` CPU-only, `sentence-transformers`, `pyyaml`, `python-dotenv`), escludendo DB, scraping, Ollama, LightGBM e test/Playwright; aggiunto import guard opzionale su `ollama` in `ollama_client.py` (analogo a `db/connection.py`).
   - Creati `Dockerfile.demo` (SDK Docker HF Spaces porta `7860`, utente non-root `uid 1000` / `HOME=/home/user`, `torch` CPU-only, pre-download offline di `intfloat/multilingual-e5-base` in fase di build, `JUNTO_DEMO_MODE=1`, `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, `HEALTHCHECK` su `/_stcore/health`) e `.dockerignore` (build context `2.97 MB`).
   - Creato `.github/workflows/keep-demo-awake.yml` (cron giornaliero `0 7 * * *` + `workflow_dispatch`, ping HTTP GET verso `HF_SPACE_URL` con gestione pulita se non ancora configurata).
-  - Creata guida `docs/DEPLOY_DEMO_HF.md` e aggiornato Context Routing in `AGENTS.md`.
+  - Creata guida `docs/deploy/DEPLOY_DEMO_HF.md` e aggiornato Context Routing in `AGENTS.md`.
   - Verifiche: `pytest --ignore=tests/e2e_uat_audit.py --ignore=tests/e2e_demo_audit.py -q` -> **`201 passed`** (zero regressioni); `docker build --check -f Dockerfile.demo .` -> **0 warning**; YAML workflow validato. (Il pull completo dei blob `python:3.12-slim` da `production.cloudfront.docker.com` ha restituito `503 Service Unavailable` sulla rete locale al momento del test.)
+- [x] **Contrasto progress bar e didascalia Digest WCAG 2.1 AA (`2026-12-22`):**
+  - Racchiusi barra di avanzamento e didascalia superiore in `st.container(key="digest_progress_box")` in `ui/pages/digest.py`.
+  - Aggiunte variabili CSS theme-aware (`--progress-track`, `--progress-track-border`, `--progress-fill`) in `:root` in `ui/theme/css.py` e stili mirati sui selettori effettivi di Streamlit 1.58 (`[data-testid="stProgressBarTrack"]`, `[data-testid="stProgressBarTrack"] > div`, `.st-key-digest_progress_box`).
+  - Quality Gate superata: `pytest tests/test_theme.py -q` (`54 passed`); verifica visiva e audit nel browser su `http://localhost:8521` (desktop `1280x800` e mobile `390x844`): `.st-key-digest_progress_box` coerente con `frosted_glass` (`--glass-bg: rgba(255, 255, 255, 0.76)`), contrasto didascalia `10.31:1` su `#FFFFFF` (`9.22:1` su `#EEF2FF`), bordo track `4.76:1` su `#FFFFFF`, riempimento vs track `3.48:1`, `0` overflow orizzontale su mobile e nessun troncamento.
+- [x] **Configurazione Deploy Modalità Demo su Modal (`2026-12-22`):**
+  - Creato `modal_app.py` con immagine nativa `modal.Image.debian_slim(python_version="3.12")`, `torch` CPU-only, `requirements-demo.txt`, pre-download offline di `intfloat/multilingual-e5-base` nella cache interna (`/opt/cache/huggingface`), whitelist file allineata a `Dockerfile.demo`, `@modal.web_server(port=8000, startup_timeout=120)`, `cwd="/app"`, `min_containers=0`, `max_containers=1`, `scaledown_window=300`, `@modal.concurrent(max_inputs=30)`, `cpu=(0.5, 2.0)`, `memory=(1024, 4096)`.
+  - Hardening minimo applicato in `modal_app.py`: utente non-root `appuser` (uid 1000), `--client.showErrorDetails=none`, `--global.developmentMode=false`, `--server.fileWatcherType=none`, `--server.maxUploadSize=1`, `--server.maxMessageSize=50` ed esclusione estesa di `.env`, chiavi, `.pkl`/`.db` e `.git`.
+  - Aggiunto `modal` a `requirements-dev.txt` (escluso da `requirements-demo.txt`).
+  - Rimosso `.github/workflows/keep-demo-awake.yml` (non necessario su Modal); mantenuti `Dockerfile.demo`, `.dockerignore` e `docs/deploy/DEPLOY_DEMO_HF.md` come fallback Docker portabile.
+  - Creata guida `docs/deploy/DEPLOY_DEMO_MODAL.md` e aggiornato `AGENTS.md` (Context Routing e comandi rapidi).
+- [x] **Sistema di Invarianti Visive sul DOM (Livello 1 + Livello 2), Alberatura `docs/` e Learnings Routing (`2026-12-22`):**
+  - Riorganizzata `docs/` in `docs/guidelines/` (`UI_GUIDELINES.md`), `docs/testing/` (`VISUAL_INVARIANTS_METHODOLOGY.md`, `UAT_CERTIFICATE.md`, `UAT_DEMO_CERTIFICATE.md`), `docs/deploy/` (`DEPLOY_DEMO_MODAL.md`, `DEPLOY_DEMO_HF.md`) e `docs/learnings/` (`README.md`, `ui-streamlit/`, `testing-e2e/`, `ranking-ml/`, `ingestion-db/`, `deploy-infra/`).
+  - Creato motore condiviso `tests/visual_invariants.py` (`INV-PAGE-OVERFLOW`, `INV-CONTAINMENT`, `INV-FOCUS-RING`, `INV-NO-OVERLAP`, `INV-TRUNCATION`, `INV-WCAG-CONTRAST`, `INV-ROW-ALIGNMENT`) con screenshot ritagliati delle sole anomalie.
+  - Creato Livello 1 isolato (`tests/fixtures/component_catalog_app.py` + `tests/e2e_visual_components.py` su porta `8521`, 30 checkpoint Desktop `1280x800` e Mobile `390x844`) e agganciato Livello 2 come sensore passivo in `tests/e2e_demo_audit.py` (20 checkpoint) e `tests/e2e_uat_audit.py`.
+  - Bug reali individuati al primo run (`32` critici, `291` warning) e corretti in `ui/theme/css.py`: focus ring sovrapposto al testo sul combobox interno di `st.multiselect`/`st.selectbox`, focus ring tagliato su `st.text_input`/`st.text_area` e `st.tabs`, clipping verticale dei chip di `st.multiselect` su mobile (`390x844`) e troncamento precoce a `128 px`, più flex-shrinking (`min-width: 0; flex: 1 1 0%`) per non spingere `Clear all` fuori bordo nella sidebar stretta.
+  - Introdotto il *Protocollo di Apprendimento Condizionale (Learnings Routing)* in `AGENTS.md` e popolate le prime 3 voci reali in `docs/learnings/ui-streamlit/` e `docs/learnings/testing-e2e/`.
+  - Comandi di verifica: `.junto_venv\Scripts\python.exe tests/e2e_visual_components.py` (Livello 1: **30/30 PASS, 0 critici, 0 warning**), `.junto_venv\Scripts\python.exe tests/e2e_demo_audit.py` (Livello 2 passivo: **20/20 PASS, 0 critici, 0 warning**).
 
 ## KPI Benchmark & UAT
 
@@ -68,10 +85,12 @@
 - **Fatto:**
   - [x] **Step 1:** `tools/export_demo_data.py` e `demo_data/snapshot.json` (160 annunci reali bilanciati su 5 macro-settori, offset date relativi, 3 profili pre-popolati anonimizzati).
   - [x] **Step 2:** Modalità Demo in-memory isolata per sessione (`JUNTO_DEMO_MODE=1`) con idratazione date a runtime, Wizard libero con `e5-base` e avviso catalogo ristretto, `profile_text` deterministico con avviso potenzialità LLM in produzione, aggiornamento live Rocchio, campionamento su "Cerca nuovi annunci", banner Demo + `↺ Ripristina demo`, test automatici verdi (`201 passed`) e verifica visiva Desktop/Mobile.
-  - [x] **Step 3:** `requirements-demo.txt`, `Dockerfile.demo` (porta `7860`, non-root `uid 1000`, `torch` CPU-only, pre-download `e5-base` offline), `.dockerignore`, workflow `.github/workflows/keep-demo-awake.yml` e guida `docs/DEPLOY_DEMO_HF.md`.
-- **Prossima azione lato utente (deploy online):**
-  1. Creare lo Space Docker su Hugging Face e collegare il repo come da `docs/DEPLOY_DEMO_HF.md`.
-  2. Impostare la variabile GitHub `HF_SPACE_URL` per attivare il keep-alive giornaliero.
+  - [x] **Step 3:** `requirements-demo.txt`, `Dockerfile.demo` (porta `7860`, non-root `uid 1000`, `torch` CPU-only, pre-download `e5-base` offline), `.dockerignore` e `docs/deploy/DEPLOY_DEMO_HF.md` mantenuti come fallback Docker portabile.
+  - [x] **Step 4 (Modal):** `modal_app.py`, `modal` in `requirements-dev.txt`, rimosso `.github/workflows/keep-demo-awake.yml`, creata guida `docs/deploy/DEPLOY_DEMO_MODAL.md`.
+- **Prossima azione lato utente (deploy online su Modal):**
+  1. Impostare lo Spend Limit a `$0` nella dashboard Modal.
+  2. Installare `modal` in `.junto_venv` ed eseguire `.junto_venv\Scripts\python.exe -m modal setup`.
+  3. Testare con `modal serve modal_app.py` e pubblicare con `modal deploy modal_app.py`.
 
 ## Altri Prossimi Step
 

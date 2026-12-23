@@ -42,5 +42,5 @@ Ogni modifica a `ui/`, temi, CSS, layout, copy o nuovi componenti deve rispettar
 ## 5. Checklist di Verifica (Quality Gate)
 
 1. `pytest` (incluso `tests/test_theme.py`) 100% verde.
-2. Verifica visiva nel browser su `1280x800` e `390x844` per tutte le pagine toccate.
-3. Audit JS del contrasto WCAG effettivo (>= 4.5:1 sui testi principali).
+2. Verifica automatica delle invarianti visive sul DOM (`tests/e2e_visual_components.py`) con **0 violazioni critiche** su `1280x800` e `390x844` (vedi [VISUAL_INVARIANTS_METHODOLOGY.md](../testing/VISUAL_INVARIANTS_METHODOLOGY.md)).
+3. Verifica visiva ed E2E nel browser su `1280x800` e `390x844` per tutte le pagine toccate, incluso contrasto WCAG effettivo (>= 4.5:1 sui testi principali).
